@@ -587,3 +587,14 @@ select.styled { background-color: rgba(255, 251, 236, 0.7); }
   .coach .btn { height: 40px; padding: 0 18px; }
 }
 @media (min-width: 761px) and (max-width: 1100px) { .coach { width: min(300px, calc(100% - 392px)); } }
+
+/* ================= touch controls in play =================
+   The lower left of the screen is the stick zone: the stick appears where the thumb lands (walk
+   forward and back, push sideways to turn) and rests faintly in the corner otherwise. A finger
+   anywhere else on the view looks around; a quick tap acts. */
+.stick-zone { position: absolute; left: 0; bottom: 0; width: 45%; height: 68%; pointer-events: auto !important; touch-action: none; }
+.stick-zone .stick { left: calc(22px + 66px + env(safe-area-inset-left, 0px)); top: calc(100% - 22px - 66px - env(safe-area-inset-bottom, 0px)); bottom: auto; transform: translate(-50%, -50%); opacity: 0.55; pointer-events: none !important; transition: opacity 0.15s; }
+.stick-zone .stick.on { opacity: 1; transition: none; }
+.stick-zone .stick i { transition: transform 0.12s; }
+.stick-zone .stick.on i { transition: none; }
+.touch-on .tbtns { right: calc(14px + env(safe-area-inset-right, 0px)); }

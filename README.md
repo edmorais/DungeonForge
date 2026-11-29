@@ -416,7 +416,7 @@ To place them yourself, the pieces are under **Adventure** in the palette (the l
 - With **Move** selected, one finger slides the view.
 - With a building tool, tap or drag to build.
 - Two fingers turn and zoom with any tool.
-- In walk mode a stick appears at the bottom left to move, with **Act**, **Jump**, **End turn** and your special action at the right. Drag anywhere else on the view to look around. The ✕ at the top left returns to the editor.
+- In play, put your left thumb anywhere on the lower left of the screen: a stick appears under it. Push up to walk forward, down to step back, and sideways to turn. Drag anywhere else on the view to look around, and tap to open, take or attack what is in front of you. **Act**, **Jump**, **End turn** and your special action sit at the right; the ✕ at the top left pauses the game. Both thumbs work at once.
 
 ---
 

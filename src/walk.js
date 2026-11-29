@@ -62,20 +62,32 @@ export class Walker {
       } else if (e.button === 0) this.act();
     });
     window.addEventListener('mouseup', () => { this.dragging = false; });
-    // touch: drag anywhere on the view to look around (the stick and buttons are in the HUD)
-    const touches = new Map();
+    // Touch: a finger on the view (outside the stick zone, see ui.js) drags to look around. It only
+    // starts turning after moving 8 px; one that lifts quickly without moving was a tap, which acts
+    // on what the view is pointing at. The finger is captured, so passing over a button keeps looking.
+    const touches = new Map(); // pointerId -> { x, y, t, moved }
     dom.addEventListener('pointerdown', (e) => {
       if (!this.active || e.pointerType !== 'touch') return;
       this.touching = true;
-      touches.set(e.pointerId, [e.clientX, e.clientY]);
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 });
+      try { dom.setPointerCapture(e.pointerId); } catch { /* still works without */ }
     });
     dom.addEventListener('pointermove', (e) => {
-      const last = touches.get(e.pointerId);
-      if (!this.active || !last) return;
-      this.look((e.clientX - last[0]) * 0.006, (e.clientY - last[1]) * 0.006);
-      touches.set(e.pointerId, [e.clientX, e.clientY]);
+      const f = touches.get(e.pointerId);
+      if (!this.active || !f) return;
+      const dx = e.clientX - f.x, dy = e.clientY - f.y;
+      f.moved += Math.abs(dx) + Math.abs(dy);
+      f.x = e.clientX; f.y = e.clientY;
+      if (f.moved > 8) this.look(dx * 0.0085, dy * 0.0065);
     });
-    for (const ev of ['pointerup', 'pointercancel']) dom.addEventListener(ev, (e) => touches.delete(e.pointerId));
+    const touchEnd = (e) => {
+      const f = touches.get(e.pointerId);
+      if (!f) return;
+      touches.delete(e.pointerId);
+      if (e.type === 'pointerup' && this.active && f.moved < 14 && performance.now() - f.t < 450) this.act();
+    };
+    dom.addEventListener('pointerup', touchEnd);
+    dom.addEventListener('pointercancel', touchEnd);
     window.addEventListener('keydown', (e) => {
       if (!this.active) return;
       if (e.target.closest && e.target.closest('input, select, textarea')) return;
@@ -392,7 +404,10 @@ export class Walker {
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     // how hard the walker pushes forward and sideways, from keys, the touch stick and the gamepad
     let ahead = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - this.stick.y - this.pad.y;
-    let side = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + this.stick.x + this.pad.x;
+    let side = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + this.pad.x;
+    // the touch stick walks forward and back, and turns when pushed to the side (about 2.4 rad/s)
+    const sx = Math.abs(this.stick.x) > 0.18 ? (this.stick.x - Math.sign(this.stick.x) * 0.18) / 0.82 : 0;
+    this.yaw -= sx * 2.4 * dt;
     const push = Math.min(1, Math.hypot(ahead, side));
     const mv = new THREE.Vector3().addScaledVector(fwd, ahead).addScaledVector(right, side);
     const inWater = inGrid(this.ci, this.cj) && this.state.floorAt(this.ci, this.cj) === 'water';

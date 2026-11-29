@@ -322,12 +322,12 @@ export function buildUI(root, H) {
 
   // ---------- toasts ----------
   const toasts = h('div', { class: 'toasts', 'aria-live': 'polite' });
-  function toast(msg, kind = '') {
+  function toast(msg, kind = '', ms = 2600) {
     const t = h('div', { class: 'toast ' + kind }, msg);
     toasts.append(t);
     while (toasts.children.length > 3) toasts.firstChild.remove();
-    setTimeout(() => t.classList.add('out'), 2600);
-    setTimeout(() => t.remove(), 3100);
+    setTimeout(() => t.classList.add('out'), ms);
+    setTimeout(() => t.remove(), ms + 500);
   }
 
   // ---------- walk HUD ----------
@@ -349,27 +349,48 @@ export function buildUI(root, H) {
   const gamelog = h('div', { class: 'gamelog' });
   let rollTimer = 0, rollSpin = 0;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // touch: a stick to move, buttons to act; dragging the view looks around
+  // Touch: the lower left of the screen is the stick zone. The stick appears where the thumb lands
+  // and returns to its corner when the thumb lifts. Up and down walk, left and right turn. A finger
+  // anywhere else on the view drags to look around, and a quick tap acts (walk.js).
   const nub = h('i', {});
-  const stick = h('div', { class: 'stick', 'aria-label': 'Move' }, nub);
-  let stickId = null;
+  const stick = h('div', { class: 'stick', 'aria-hidden': 'true' }, nub);
+  const stickZone = h('div', { class: 'stick-zone', 'aria-label': 'Walk and turn' }, stick);
+  const R = 56; // how far the knob travels, px
+  let stickId = null, sox = 0, soy = 0;
   const stickSet = (e) => {
-    const r = stick.getBoundingClientRect();
-    let x = (e.clientX - r.left - r.width / 2) / (r.width / 2), y = (e.clientY - r.top - r.height / 2) / (r.height / 2);
+    let x = (e.clientX - sox) / R, y = (e.clientY - soy) / R;
     const m = Math.hypot(x, y);
     if (m > 1) { x /= m; y /= m; }
-    nub.style.transform = `translate(${x * 34}px, ${y * 34}px)`;
+    nub.style.transform = `translate(${x * R}px, ${y * R}px)`;
     H.walkStick(x, y);
   };
-  const stickEnd = (e) => { if (e.pointerId !== stickId) return; stickId = null; nub.style.transform = ''; H.walkStick(0, 0); };
-  stick.addEventListener('pointerdown', (e) => { e.preventDefault(); stickId = e.pointerId; stick.setPointerCapture(e.pointerId); stickSet(e); });
-  stick.addEventListener('pointermove', (e) => { if (e.pointerId === stickId) stickSet(e); });
-  stick.addEventListener('pointerup', stickEnd);
-  stick.addEventListener('pointercancel', stickEnd);
+  const stickEnd = (e) => {
+    if (e.pointerId !== stickId) return;
+    stickId = null;
+    nub.style.transform = '';
+    stick.classList.remove('on');
+    stick.style.left = stick.style.top = '';
+    H.walkStick(0, 0);
+  };
+  stickZone.addEventListener('pointerdown', (e) => {
+    if (stickId !== null) return;
+    e.preventDefault();
+    stickId = e.pointerId;
+    try { stickZone.setPointerCapture(e.pointerId); } catch { /* still works without */ }
+    const z = stickZone.getBoundingClientRect();
+    sox = e.clientX; soy = e.clientY;
+    stick.style.left = (e.clientX - z.left) + 'px';
+    stick.style.top = (e.clientY - z.top) + 'px';
+    stick.classList.add('on');
+    stickSet(e);
+  });
+  stickZone.addEventListener('pointermove', (e) => { if (e.pointerId === stickId) stickSet(e); });
+  stickZone.addEventListener('pointerup', stickEnd);
+  stickZone.addEventListener('pointercancel', stickEnd);
   const tbtn = (label, cls, fn) => h('button', { class: 'tbtn ' + cls, onpointerdown: (e) => { e.preventDefault(); fn(); } }, label);
   const specialBtn = tbtn('Special', 'special', () => H.walkSpecial());
   const endBtn = tbtn('End turn', 'end', () => H.walkEndTurn());
-  const touch = h('div', { class: 'touch' }, stick,
+  const touch = h('div', { class: 'touch' }, stickZone,
     h('div', { class: 'tbtns' }, specialBtn, endBtn, tbtn('Jump', 'jump', () => H.walkJump()), tbtn('Act', 'act', () => H.walkAct())),
     tbtn('✕', 'leave', () => H.walkExit()));
   const touchOn = () => root.classList.add('touch-on');
@@ -503,7 +524,7 @@ export function buildUI(root, H) {
       h('h3', {}, 'Walking'),
       row('Play', 'V'), row('Move / run', 'WASD / Shift'), row('Jump (clears a trap, gains one 2.5 ft level)', 'Space'), row('Open doors, loot chests, attack', 'E or click'),
       row('Your class’s special action', 'R'), row('End your turn in a fight', 'Enter or T'), row('Torch', 'F'), row('Peaceful (creatures do not attack)', 'P'), row('Back to the editor', 'Esc'),
-      row('Gamepad', 'Sticks move and look; A jump, X act, Y special, B end turn'), row('Touch', 'Stick moves, drag the view to look, buttons act')),
+      row('Gamepad', 'Sticks move and look; A jump, X act, Y special, B end turn'), row('Touch', 'Left thumb walks and turns; drag elsewhere to look; tap or Act to act')),
     h('div', { class: 'foot' }, h('span', {}, 'Your map saves itself in this browser as you work.'), h('button', { class: 'btn', onclick: () => helpBg.classList.remove('open') }, 'Close'))));
 
   // ---------- export / import dialog ----------
@@ -617,7 +638,7 @@ export function buildUI(root, H) {
       if (prompt._key === key) return; // unchanged since the last frame
       prompt._key = key;
       prompt.innerHTML = '';
-      prompt.append(h('span', { class: 'key' }, 'E'), text, sub ? h('small', {}, sub) : null);
+      prompt.append(h('span', { class: 'key' }, root.classList.contains('touch-on') ? 'Tap' : 'E'), text, sub ? h('small', {}, sub) : null);
     },
     // the game's state for the HUD (see Game.pushHud)
     setGame(g) {
@@ -696,6 +717,7 @@ export function buildUI(root, H) {
       walkBtn.title = text ? `A game is paused: ${text}. Changing the map resets it. (V)` : 'Play your dungeon in first person (V)';
     },
     minimap,
+    isTouch: () => root.classList.contains('touch-on'),
     setHealth(hp, max, peaceful, wasHit = false) {
       hpFill.style.width = (100 * hp / max) + '%';
       hpFill.classList.toggle('low', hp / max < 0.35);

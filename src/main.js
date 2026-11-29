@@ -495,7 +495,13 @@ function enterWalk(classId = null, run = null) {
   ui.clearGame();
   walker.enter(classId);
   const hasExit = state.data.objects.some((o) => byId[o.t].exit);
-  ui.toast(classId ? (hasExit ? 'Find the exit. Esc pauses the game.' : 'This map has no exit piece. Esc pauses the game.') : 'Click to look around. Press Esc to return to the editor.');
+  if (ui.isTouch()) {
+    // on a touch screen, say once how to move; afterwards only the goal
+    let told = false;
+    try { told = localStorage.getItem('dungeon-forge:touch-tip') === '1'; localStorage.setItem('dungeon-forge:touch-tip', '1'); } catch { /* say it each time */ }
+    if (!told) ui.toast('Left thumb: walk, and push sideways to turn. Drag anywhere else to look around. Tap to act.', '', 7000);
+    ui.toast(classId ? (hasExit ? 'Find the exit. ✕ pauses the game.' : 'This map has no exit piece. ✕ pauses the game.') : 'Drag to look around. ✕ returns to the editor.');
+  } else ui.toast(classId ? (hasExit ? 'Find the exit. Esc pauses the game.' : 'This map has no exit piece. Esc pauses the game.') : 'Click to look around. Press Esc to return to the editor.');
 }
 // `run` is a walk that is still going (see Walker.exit): keep it so it can be resumed
 function exitWalk(run = null) {
