@@ -43,9 +43,21 @@ export class Walker {
     this.handOn = true;
     camera.parent?.add?.(this.handLight);
 
+    // Pointer lock is for mouse look only. On a touch screen it must never be on: an installed
+    // Android app grants it, and then every touch reports (0, 0), so the stick jumps to the corner
+    // and dragging cannot look around. A touch drops any lock without leaving the game.
+    this.touchFirst = matchMedia('(pointer: coarse)').matches;
     document.addEventListener('pointerlockchange', () => {
+      if (this.unlocking) { this.unlocking = false; this.lockedOnce = false; return; }
       if (document.pointerLockElement !== this.dom && this.active && this.lockedOnce) this.exit();
     });
+    const dropLock = () => {
+      this.touchFirst = true;
+      if (document.pointerLockElement) { this.unlocking = true; try { document.exitPointerLock(); } catch { /* already gone */ } }
+    };
+    document.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' || e.pointerType === 'pen') dropLock(); }, { capture: true, passive: true });
+    document.addEventListener('touchstart', dropLock, { capture: true, passive: true });
+    document.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') this.touchFirst = false; }, { capture: true, passive: true });
     dom.addEventListener('mousemove', (e) => {
       if (!this.active) return;
       const locked = document.pointerLockElement === this.dom;
@@ -55,7 +67,8 @@ export class Walker {
       this.look(e.movementX * 0.0022, e.movementY * 0.0022);
     });
     dom.addEventListener('mousedown', (e) => {
-      if (!this.active || this.touching) return;
+      // the mouse events a browser makes up after a touch are not a mouse
+      if (!this.active || this.touchFirst || e.sourceCapabilities?.firesTouchEvents) return;
       if (document.pointerLockElement !== this.dom) {
         this.dragging = true;
         this.requestLock();
@@ -139,6 +152,7 @@ export class Walker {
   }
 
   requestLock() {
+    if (this.touchFirst) return; // touch screens look by dragging, never with a locked pointer
     try {
       const p = this.dom.requestPointerLock?.();
       if (p && p.catch) p.then(() => { this.lockedOnce = true; }).catch(() => {});
