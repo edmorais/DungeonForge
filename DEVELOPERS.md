@@ -97,6 +97,7 @@ The first build compiles a few hundred Rust crates and takes several minutes; la
 | `src/catalog.js` | The palette: names, categories, footprints, layers, lights, gold values |
 | `src/state.js` | Map data, placement rules, undo/redo, save format |
 | `src/world.js` | Turns map data into instanced meshes, including the blocks under raised and sunken squares. Doors, lids and flames are animated separately |
+| `src/looks.js` | The picture looks (Scene panel → Look): one full-screen shader each, last in the composer chain. Ink and wash, Old map and Blueprint find ink lines in the depth of the scene; for them the RenderPass draws into a target that keeps its depth |
 | `src/perf.js` | GPU savings that leave the picture unchanged: the point-light shader branch, draw-order hints, the shadow-only layer and the frame gate for fast displays |
 | `src/heightmask.js` | A one-texel-per-square mask that opens holes in terrain, water and table surfaces over sunken squares |
 | `src/lights.js` | A fixed pool of point lights (4 with shadows) reassigned to the nearest flames, so shaders never recompile |

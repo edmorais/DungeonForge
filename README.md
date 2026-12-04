@@ -113,6 +113,7 @@ Your work is saved in the browser as you go. Next time, choose **Continue where 
 | Landscape | The setting around your map (see [Setting the scene](#setting-the-scene)). |
 | Time | Drag to set the hour; the sky, sun and shadows follow. ▶ lets time pass: a full day in two minutes. |
 | Light | Overall light, from 0% (only flames light the map) to 200%. |
+| Look | How the picture is drawn: **Painted** (the normal look), **Ink and wash** (ink outlines on soft colour), **Old map** (sepia with burnt edges), **Tilt-shift** (blurs the top and bottom so the map looks like a real model; editor only), **Grim** (grey except for firelight) or **Blueprint** (white lines on blue). It applies to every map, in the editor and in Play, and pictures you take use it too. |
 | Walls | Full, 5 ft or 2.5 ft: cuts walls down so you can see into rooms (C). |
 | Grid | Shows or hides the grid (G). |
 | Top-down view | Looks straight down at the map (T). |

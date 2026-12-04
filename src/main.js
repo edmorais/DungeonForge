@@ -25,6 +25,7 @@ import { Ambience } from './audio.js';
 import { isDesktop, saveWithDialog } from './desktop.js';
 import { randomKeep } from './samples.js';
 import { presetById } from './presets.js';
+import { Looks, LOOKS } from './looks.js';
 
 const SAVE_KEY = 'dungeon-forge:autosave:v1';
 const CUTS = [{ h: WALL_H + 1, label: 'full' }, { h: 5, label: '5 ft' }, { h: 2.6, label: '2.5 ft' }];
@@ -51,7 +52,8 @@ camera.position.set(0, 120, 150);
 scene.add(camera);
 
 const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.55, 0.45, 1.05);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
@@ -81,6 +83,9 @@ const grade = new ShaderPass({
 });
 grade.enabled = false;
 composer.addPass(grade);
+// the picture look (Scene panel → Look) comes last; one setting for the whole app
+const LOOK_KEY = 'dungeon-forge:look';
+const looks = new Looks({ renderer, camera, composer, renderPass });
 
 // ---------- systems ----------
 const state = new DungeonState();
@@ -341,6 +346,11 @@ Object.assign(H, {
     ui.toast({ auto: 'Graphics: auto. Sharpness follows the frame rate.', high: 'Graphics: high. Full sharpness, with shaded corners and richer colour.', low: 'Graphics: low. Fewer lights and shadows.' }[qualityMode]);
   },
   help: () => ui.showHelp(),
+  setLook: (id) => {
+    looks.set(id);
+    ui.setLook(looks.id);
+    try { localStorage.setItem(LOOK_KEY, looks.id); } catch { /* not kept */ }
+  },
   start: (kind) => { startedAt = performance.now(); auto.reset(); startDungeon(kind); ui.showCoach(); },
   makeGame: () => {
     state.checkpoint();
@@ -359,6 +369,12 @@ Object.assign(H, {
 });
 
 ui = buildUI(document.getElementById('ui'), H);
+{
+  let look = 'painted';
+  try { look = localStorage.getItem(LOOK_KEY) || look; } catch { /* default */ }
+  looks.set(look);
+  ui.setLook(looks.id);
+}
 
 function startDungeon(kind) {
   world.resetRuntime();
@@ -476,6 +492,7 @@ function endRun(s) {
 function enterWalk(classId = null, run = null) {
   if (mode === 'walk') return;
   mode = 'walk';
+  looks.setMode('walk');
   editorCam = { pos: camera.position.clone(), target: editor.controls.target.clone() };
   editor.setEnabled(false);
   if (cutIndex !== 0) world.setCut(CUTS[0].h);
@@ -507,6 +524,7 @@ function enterWalk(classId = null, run = null) {
 function exitWalk(run = null) {
   if (mode !== 'walk') return;
   mode = 'edit';
+  looks.setMode('edit');
   paused = run;
   pauseWarned = false;
   clearOverlays();
@@ -1070,7 +1088,7 @@ async function boot() {
   ui.showStart();
   if (new URLSearchParams(location.search).has('nothumbs')) window.__thumbsDone = true;
   else renderThumbnails(112, (id, url) => ui.setThumb(id, url)).then(() => { window.__thumbsDone = true; });
-  window.__df = { composer, bloom, step, toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [Math.round((v.x + 1) / 2 * window.innerWidth), Math.round((1 - v.y) / 2 * window.innerHeight)]; }, perf, auto, gate, watchFrameRate, game, beginWalk, state, world, env, editor, walker, camera, renderer, scene, pool, H, ui, startDungeon, enterWalk, exitWalk, LANDSCAPES };
+  window.__df = { composer, looks, bloom, step, toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [Math.round((v.x + 1) / 2 * window.innerWidth), Math.round((1 - v.y) / 2 * window.innerHeight)]; }, perf, auto, gate, watchFrameRate, game, beginWalk, state, world, env, editor, walker, camera, renderer, scene, pool, H, ui, startDungeon, enterWalk, exitWalk, LANDSCAPES };
 }
 // ---------- installable web app ----------
 // The normal web build registers an offline worker (public/sw.js), so the app can be installed and

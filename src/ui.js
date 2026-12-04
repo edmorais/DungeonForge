@@ -1,6 +1,7 @@
 import { CATEGORIES, ITEMS, byId } from './catalog.js';
 import { CELL, LEVEL } from './config.js';
 import { LANDSCAPES } from './environment.js';
+import { LOOKS } from './looks.js';
 import { ROOM_THEMES } from './samples.js';
 import { PRESETS } from './presets.js';
 
@@ -91,15 +92,18 @@ export function buildUI(root, H) {
   let gridState = true, soundState = H.soundOn();
   const cutSeg = choice('Walls', [['full', 'Full'], ['5 ft', '5 ft'], ['2.5 ft', '2.5 ft']], (v) => H.setWalls(v));
   const gridSeg = choice('Grid', [['on', 'On'], ['off', 'Off']], (v) => { if ((v === 'on') !== gridState) H.toggleGrid(); });
+  // how the picture is drawn, for the whole app (looks.js); Tilt-shift shows in the editor only
+  const lookSel = h('select', { class: 'styled', 'aria-label': 'Look', title: 'How the picture is drawn. Kept for every map.', onchange: (e) => H.setLook(e.target.value) },
+    LOOKS.map(([id, name]) => h('option', { value: id }, name)));
   const scenePanel = h('div', { class: 'scene-panel', role: 'dialog', 'aria-label': 'Scene', hidden: true },
     h('div', { class: 'menu-title' }, 'Scene'),
     prow('Landscape', landSel), prow('Time', timebox), prow('Light', lightbox),
     h('hr'),
     h('div', { class: 'menu-title' }, 'View'),
-    prow('Walls', cutSeg.el), prow('Grid', gridSeg.el),
+    prow('Look', lookSel), prow('Walls', cutSeg.el), prow('Grid', gridSeg.el),
     h('button', { class: 'prow-btn', type: 'button', onclick: () => H.topView() }, 'Top-down view', h('kbd', {}, 'T')));
   const sceneSum = h('span', { class: 'scene-sum' }, '');
-  const sceneBtn = h('button', { class: 'btn scene-btn', type: 'button', title: 'Scene: landscape, time of day, light, walls and grid', 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
+  const sceneBtn = h('button', { class: 'btn scene-btn', type: 'button', title: 'Scene: landscape, time of day, light, look, walls and grid', 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
     onclick: (e) => { e.stopPropagation(); setScene(scenePanel.hidden); } },
   svg('<path d="M2 19l6.5-9 4 5.5 3-3.5L22 19z"/><circle cx="17" cy="6" r="2"/>'), sceneSum, svg('<path class="chev" d="M7 10l5 5 5-5"/>'));
   // the panel stays open while you work; its button, Esc or the menu put it away
@@ -611,6 +615,7 @@ export function buildUI(root, H) {
       showScene();
     },
     setCut(label) { cutSeg.set(label); },
+    setLook(id) { lookSel.value = id; },
     setGrid(on) { gridState = on; gridSeg.set(on ? 'on' : 'off'); },
     setSound(on) { soundState = on; soundSeg.set(on ? 'on' : 'off'); },
     setQuality(q) { graphicsSeg.set(q); },
