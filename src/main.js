@@ -161,8 +161,8 @@ function gameFx(kind, o) {
     case 'miss': floatText(o.at, 'miss', 'miss'); break;
     case 'death': fx.burst(V(o.at), 0x9a8f80, { size: 2.6, life: 0.5, glow: 1.2 }); fx.sparks(V(o.at), 0xcfc4b0, 14, { spread: 6 }); break;
     case 'gold': fx.sparks(V(o.at), 0xffd27a, 16, { spread: 3, up: 6, life: 0.9 }); break;
-    case 'heal': ui.flash('heal'); fx.sparks(V(o.at), 0x8fe0a0, 12, { spread: 2.5, up: 5, life: 0.8 }); floatText(o.at, o.text, 'heal'); break;
-    case 'hurt': floatText(o.at, o.text, 'hurt'); break;
+    case 'heal': ui.flash('heal'); fx.sparks(V(o.at), 0x8fe0a0, 12, { spread: 2.5, up: 5, life: 0.8 }); floatText(o.at, o.text, 'mend'); break;
+    case 'hurt': floatText(o.at, o.text, 'ouch'); break; // not 'hurt': that class is the red flash over the whole view
     case 'zap': fx.burst(V(o.at), 0x9ad8ff, { size: 1.3, life: 0.25 }); fx.sparks(V(o.at), 0xbfe6ff, 14, { spread: 4 }); break;
     case 'flame': {
       const at = V(o.at);

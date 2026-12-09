@@ -591,8 +591,8 @@ select.styled { background-color: rgba(255, 251, 236, 0.7); }
 .turnbar .endturn:hover { background: rgba(201,163,90,.3); }
 .walkhud .tbtn.leave { pointer-events: auto !important; position: absolute; left: 14px; top: 52px; width: 40px; height: 40px; padding: 0; border-radius: var(--r-md); border: 1px solid var(--line); background: rgba(22,27,36,.72); color: var(--vellum); font: inherit; font-size: 16px; cursor: pointer; }
 .walkhud .tbtn.leave:hover { border-color: var(--brass); }
-.float.hurt { color: #f2a497; }
-.float.heal { color: #9ad0c6; }
+.float.ouch { color: #f2a497; }
+.float.mend { color: #9ad0c6; }
 .starts.heroes .start ul.hero-attacks { margin: 7px 0 0; padding: 0; list-style: none; font-size: 12px; line-height: 1.35; color: var(--muted); }
 .starts.heroes .start ul.hero-attacks li { margin-top: 3px; }
 .starts.heroes .start ul.hero-attacks b { font-family: inherit; font-size: 12.5px; color: var(--vellum); font-weight: 600; }
