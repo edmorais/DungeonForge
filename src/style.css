@@ -615,3 +615,8 @@ select.styled { background-color: rgba(255, 251, 236, 0.7); }
 }
 
 .touch-on .turnbar kbd { display: none; }
+.walkhud .tbtn.torch { pointer-events: auto !important; position: absolute; left: 14px; top: 100px; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border-radius: var(--r-md); border: 1px solid var(--line); background: rgba(22,27,36,.72); cursor: pointer; }
+.walkhud .tbtn.torch svg { width: 22px; height: 22px; fill: none; stroke: #a39c8c; stroke-width: 1.6; stroke-linejoin: round; }
+.walkhud .tbtn.torch.on { border-color: var(--brass); }
+.walkhud .tbtn.torch.on svg { stroke: #ffc070; fill: rgba(255, 170, 70, 0.35); filter: drop-shadow(0 0 5px rgba(255, 170, 70, 0.9)); }
+.walkhud .tbtn.torch:hover { border-color: var(--brass-hi); }

@@ -285,6 +285,7 @@ A map with creatures, traps, keys, a locked door or an exit is a game. You are a
 | Choose an attack or a feature | 1–9, or click it in the bar at the bottom |
 | End your turn in a fight | Enter or Space, or *End turn* |
 | Move the view | Drag, right-drag, the wheel, W A S D, Q / E |
+| Light or put out your torch | F, or the torch button under ✕ |
 | Peaceful mode (creatures do not attack) | P |
 | Pause the game and go back to the editor | Esc, or ✕ at the top left |
 
@@ -340,6 +341,7 @@ To place them yourself, the pieces are under **Adventure** in the palette (the l
 - **Climbing.** The hero walks up stairs and ramps, and steps up one 2.5 ft level. Anything taller needs stairs.
 - **Falling.** The hero climbs down as far as 10 ft without stairs and takes 1d6 for a drop of 10 ft.
 - **Water** is difficult ground: a square of it costs two squares of movement.
+- **Your torch** lights the squares around your hero, which helps on dark maps and at night. F puts it out or lights it again, and the app remembers your choice.
 - **In the dark void** you can only walk on squares that have a floor.
 - **The sunken crypt** sample is set up by hand: the crypt is locked, the key is in the barracks and the exit is in the hidden vault.
 
@@ -397,6 +399,7 @@ To place them yourself, the pieces are under **Adventure** in the palette (the l
 | Attack | Click a creature |
 | Choose an attack or feature | 1–9 |
 | End your turn | Enter or Space |
+| Torch | F |
 | Move the view | As in the editor |
 | Peaceful mode | P |
 | Back to the editor | Esc |

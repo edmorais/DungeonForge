@@ -355,6 +355,9 @@ export function buildUI(root, H) {
   let rollTimer = 0, rollSpin = 0;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const leaveBtn = h('button', { class: 'tbtn leave', title: 'Pause the game (Esc)', 'aria-label': 'Pause the game', onclick: () => H.walkExit() }, '✕');
+  // the hero's torch: lit, it lights the squares around the hero
+  const torchBtn = h('button', { class: 'tbtn torch on', title: 'Torch (F)', 'aria-label': 'Torch', 'aria-pressed': 'true', onclick: () => H.walkTorch(),
+    html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c2 3 4 4.5 4 7.5a4 4 0 01-8 0C8 7.5 10.5 6 12 2z"/><path d="M10 14h4l-1 8h-2z"/></svg>' });
   const touchOn = () => root.classList.add('touch-on');
   if (matchMedia('(pointer: coarse)').matches) touchOn();
   window.addEventListener('touchstart', touchOn, { passive: true, once: true });
@@ -362,9 +365,9 @@ export function buildUI(root, H) {
   // main.js moves them over the 3D view every frame
   const overlay = h('div', { class: 'overlay' });
   const bars = [];
-  const walkhelp = h('div', { class: 'walkhelp' }, 'Click a square to walk, a creature to attack · 1–9 choose an attack · Enter ends your turn · drag pans, right-drag turns · Esc pauses');
+  const walkhelp = h('div', { class: 'walkhelp' }, 'Click a square to walk, a creature to attack · 1–9 choose an attack · Enter ends your turn · F torch · drag pans, right-drag turns · Esc pauses');
   const playbar = h('div', { class: 'playbar' }, walkhelp, turnbar, attackbar); // stacked at the bottom, whatever their height
-  const walkhud = h('div', { class: 'walkhud' }, hurt, overlay, prompt, purse, hpBar, heroLine, walkName, banner, dice, gamelog, playbar, leaveBtn);
+  const walkhud = h('div', { class: 'walkhud' }, hurt, overlay, prompt, purse, hpBar, heroLine, walkName, banner, dice, gamelog, playbar, leaveBtn, torchBtn);
 
   // ---------- choose a hero ----------
   const classBg = h('div', { class: 'modal-bg' });
@@ -486,7 +489,7 @@ export function buildUI(root, H) {
       h('h3', {}, 'Playing'),
       row('Play', 'V'), row('Walk, open doors, loot chests', 'Click a square or a thing'), row('Attack', 'Click a creature'),
       row('Choose an attack or feature', '1–9, or the bar at the bottom'), row('End your turn in a fight', 'Enter or Space'),
-      row('Move the view while playing', 'Drag, right-drag, wheel, WASD, Q / E'), row('Peaceful (creatures do not attack)', 'P'), row('Pause and go back to the editor', 'Esc or ✕'),
+      row('Move the view while playing', 'Drag, right-drag, wheel, WASD, Q / E'), row('Torch on or off', 'F'), row('Peaceful (creatures do not attack)', 'P'), row('Pause and go back to the editor', 'Esc or ✕'),
       row('Touch', 'Tap to walk or attack; drag to pan; two fingers turn and zoom')),
     h('div', { class: 'foot' }, h('span', {}, 'Your map saves itself in this browser as you work.'), h('button', { class: 'btn', onclick: () => helpBg.classList.remove('open') }, 'Close'))));
 
@@ -663,6 +666,7 @@ export function buildUI(root, H) {
       gamelog.append(h('div', { class: kind }, msg));
       while (gamelog.children.length > 5) gamelog.firstChild.remove();
     },
+    setTorch(on) { torchBtn.classList.toggle('on', on); torchBtn.setAttribute('aria-pressed', on ? 'true' : 'false'); torchBtn.title = on ? 'Put the torch out (F)' : 'Light the torch (F)'; },
     clearGame() { gamelog.innerHTML = ''; dice.classList.remove('on'); hurt.classList.remove('on'); clearTimeout(rollTimer); clearInterval(rollSpin); },
     addFloat(text, kind) {
       const el = h('div', { class: 'float ' + kind }, text);

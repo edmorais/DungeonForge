@@ -13,8 +13,8 @@ const SPEED = 15; // ft/s, how fast the figure walks across the board
 const CLICK = 6; // px a pointer may move and still count as a click, not a drag of the view
 
 export class Walker {
-  constructor({ camera, dom, state, world, env, game, editor, onPrompt, onToast, onExit, onSound }) {
-    Object.assign(this, { camera, dom, state, world, env, game, editor, onPrompt, onToast, onExit, onSound: onSound || (() => {}) });
+  constructor({ camera, dom, state, world, env, game, editor, onPrompt, onToast, onExit, onSound, onTorch }) {
+    Object.assign(this, { camera, dom, state, world, env, game, editor, onPrompt, onToast, onExit, onSound: onSound || (() => {}), onTorch: onTorch || (() => {}) });
     this.active = false;
     this.pos = new THREE.Vector3();
     this.y = 0; // height of the hero's feet
@@ -28,6 +28,9 @@ export class Walker {
     this.hoverAt = null; // last pointer position over the view
     this.hoverT = 0;
     this.handLight = new THREE.PointLight(0xffb070, 0, 36, 2);
+    // the hero carries a torch, lit unless the player puts it out (F); the choice is remembered
+    this.torch = true;
+    try { this.torch = localStorage.getItem('dungeon-forge:torch') !== 'off'; } catch { /* lit */ }
 
     const down = new Map(); // pointerId -> { x, y, moved, t }
     dom.addEventListener('pointerdown', (e) => {
@@ -63,6 +66,7 @@ export class Walker {
       switch (e.code) {
         case 'Enter': case 'NumpadEnter': case 'Space': e.preventDefault(); this.endTurn(); break;
         case 'KeyP': this.game.togglePeaceful(); break;
+        case 'KeyF': this.toggleTorch(); break;
         case 'Escape': this.exit(); break;
         default:
       }
@@ -72,6 +76,14 @@ export class Walker {
   // ---------- what every kind of input ends up calling ----------
   choose(id) { if (this.active && !this.busy()) { this.game.choose(id); this.hoverT = 0; } }
   endTurn() { if (this.active && !this.busy()) this.game.endTurn(); }
+  toggleTorch() {
+    if (!this.active) return;
+    this.torch = !this.torch;
+    try { localStorage.setItem('dungeon-forge:torch', this.torch ? 'on' : 'off'); } catch { /* this time only */ }
+    this.onToast(this.torch ? 'Torch lit.' : 'Torch out.');
+    this.onTorch(this.torch);
+    this.onSound('door', this.torch);
+  }
   busy() { return !!this.seg || this.path.length > 0 || this.wait > 0; }
   // stop the walk at the next square (a fight began, a trap was seen, the turn ended)
   halt() { this.path = []; this.then = null; }
@@ -124,6 +136,7 @@ export class Walker {
     this.world.setHero(classId || 'fighter');
     this.world.heroDown(false);
     this.handLight.intensity = 0;
+    this.onTorch(this.torch);
   }
   // stand the figure in the middle of a square
   standAt(i, j) {
@@ -438,7 +451,7 @@ export class Walker {
 
     // a torch carried above the hero's head
     this.handLight.position.set(this.pos.x, this.y + 8.5, this.pos.z);
-    this.handLight.intensity = g.over ? 0 : 70 * (1 + Math.sin(performance.now() / 90) * 0.04);
+    this.handLight.intensity = g.over || !this.torch ? 0 : 70 * (1 + Math.sin(performance.now() / 90) * 0.04);
 
     this.world.lookAt = this.pos;
     g.update(dt);

@@ -228,6 +228,7 @@ const walker = new Walker({
   onToast: (m, k) => ui.toast(m, k),
   onExit: (run) => exitWalk(run),
   onSound: (kind, arg) => audio[kind]?.(arg),
+  onTorch: (on) => ui.setTorch(on),
 });
 const audio = new Ambience();
 scene.add(walker.handLight);
@@ -335,6 +336,7 @@ Object.assign(H, {
   // the attack bar in the game
   walkChoose: (id) => walker.choose(id),
   walkEndTurn: () => walker.endTurn(),
+  walkTorch: () => walker.toggleTorch(),
   walkExit: () => walker.exit(),
   select: (id) => selectItem(id),
   setTool,

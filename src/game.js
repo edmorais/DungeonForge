@@ -570,7 +570,7 @@ export class Game {
     if (!steps.length) return then();
     this.forget();
     [m.i, m.j] = steps[steps.length - 1];
-    this.world.moveCreature(m.id, { i: m.i, j: m.j }, steps.map(([i, j]) => [lineX(i) + (m.w * CELL) / 2, this.world.floorTop(i, j), lineZ(j) + (m.d * CELL) / 2]));
+    this.world.moveCreature(m.id, { i: m.i, j: m.j }, steps.map(([i, j]) => [lineX(i) + (m.w * CELL) / 2, this.world.standY(i, j, m.w, m.d), lineZ(j) + (m.d * CELL) / 2]));
     this.after((steps.length * CELL) / 16 + 0.2, then);
   }
 

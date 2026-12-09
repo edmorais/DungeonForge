@@ -260,6 +260,8 @@ export class World {
       const fl = this.state.floorAt(ob.i, ob.j);
       let y = hiLevel * LEVEL + (fl && !byId[fl].liquid && !byId[fl].pit ? FLOOR_Y : 0);
       if (it.layer === 'item') y += surfaces.get(`${ob.i},${ob.j}`) || 0;
+      // a creature on a flight of stairs stands on the steps, not buried in them at their foot
+      if (it.cat === 'creature') y = Math.max(y, this.standY(ob.i, ob.j, w, dd));
       if (it.layer === 'rug') y += 0.005;
       const ry = ob.r * (Math.PI / 2);
       const m = mtx(x, y, z, ry);
@@ -503,10 +505,19 @@ export class World {
     mesh.instanceMatrix.needsUpdate = true;
   }
   clearMarks() { if (this.marks) for (const m of Object.values(this.marks)) m.visible = false; }
+  // the height a creature of w × d squares stands at: the highest stair surface or floor under it
+  standY(i, j, w = 1, d = 1) {
+    let y = -Infinity;
+    for (let a = 0; a < w; a++) for (let b = 0; b < d; b++) {
+      const stair = this.stairHeight(cellX(i + a), cellZ(j + b));
+      y = Math.max(y, this.floorTop(i + a, j + b), stair !== null ? stair : -Infinity);
+    }
+    return y;
+  }
   // the height to stand at in the middle of a square: a stair's surface, or the floor
   walkY(i, j) {
     const stair = this.stairHeight(cellX(i), cellZ(j));
-    if (stair !== null) return stair;
+    if (stair !== null) return Math.max(stair, this.floorTop(i, j));
     const f = this.state.floorAt(i, j);
     if (f === 'water') return this.state.topAt(i, j) - 0.9;
     return this.floorTop(i, j);
@@ -612,7 +623,7 @@ export class World {
       if (c && cell) {
         const ob = this.creatures.find((o) => o.id === id);
         const [w, dd] = footprint(ob.t, ob.r);
-        d.group.position.set(lineX(cell.i) + (w * CELL) / 2, this.floorTop(cell.i, cell.j), lineZ(cell.j) + (dd * CELL) / 2);
+        d.group.position.set(lineX(cell.i) + (w * CELL) / 2, this.standY(cell.i, cell.j, w, dd), lineZ(cell.j) + (dd * CELL) / 2);
       }
       for (const L of this.lights) if (L.id === id) { if (dark) L.intensity = 0; if (c) L.pos.copy(L.home).add(d.group.position).sub(c.home); }
     }
