@@ -4,6 +4,7 @@ import { LANDSCAPES } from './environment.js';
 import { LOOKS } from './looks.js';
 import { ROOM_THEMES } from './samples.js';
 import { PRESETS } from './presets.js';
+import { describeAttack, COST_NAME } from './rules.js';
 
 const h = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -118,7 +119,7 @@ export function buildUI(root, H) {
 
   const undoBtn = h('button', { class: 'btn icon', title: 'Undo (Ctrl+Z)', 'aria-label': 'Undo', onclick: () => H.undo() }, '↶');
   const redoBtn = h('button', { class: 'btn icon', title: 'Redo (Ctrl+Shift+Z)', 'aria-label': 'Redo', onclick: () => H.redo() }, '↷');
-  const walkBtn = h('button', { class: 'btn primary play', title: 'Play your dungeon in first person (V)', onclick: () => H.walk() }, h('span', { class: 'g', 'aria-hidden': 'true' }, '▶'), h('span', { class: 'play-label' }, 'Play'));
+  const walkBtn = h('button', { class: 'btn primary play', title: 'Play your dungeon as a hero, in turns (V)', onclick: () => H.walk() }, h('span', { class: 'g', 'aria-hidden': 'true' }, '▶'), h('span', { class: 'play-label' }, 'Play'));
 
   // ---- the menu, opened from the wordmark ----
   const graphicsSeg = choice('Graphics', [['auto', 'Auto'], ['high', 'High'], ['low', 'Low']], (v) => H.setGraphics(v));
@@ -342,61 +343,18 @@ export function buildUI(root, H) {
   const hpText = h('span', {}, '24 / 24');
   const hpBar = h('div', { class: 'hp', title: 'Health' }, h('div', { class: 'hp-track' }, hpFill), hpText);
   const hurt = h('div', { class: 'hurt' });
-  const cross = h('div', { class: 'cross' });
-  const minimap = h('canvas', { class: 'minimap', width: '220', height: '220', 'aria-hidden': 'true' });
   // the game: who the hero is, whose turn it is, the dice, and a short log
   const heroLine = h('div', { class: 'heroline' }, '');
-  const torchIcon = h('div', { class: 'torch-icon on', title: 'Your torch (F)', html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c2 3 4 4.500 4 7.500a4 4 0 01-8 0C8 7.500 10.500 6 12 2z"/><path d="M10 14h4l-1 8h-2z"/></svg>' });
   const banner = h('div', { class: 'banner', hidden: true });
+  // what is left of the hero's turn, with the End turn button
   const turnbar = h('div', { class: 'turnbar', hidden: true });
+  // the hero's attacks and features: choose one, then click a creature (1-9 on the keyboard)
+  const attackbar = h('div', { class: 'attacks', hidden: true, role: 'toolbar', 'aria-label': 'Attacks' });
   const dice = h('div', { class: 'dice', 'aria-live': 'polite' });
   const gamelog = h('div', { class: 'gamelog' });
   let rollTimer = 0, rollSpin = 0;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // Touch: the lower left of the screen is the stick zone. The stick appears where the thumb lands
-  // and returns to its corner when the thumb lifts. Up and down walk, left and right turn. A finger
-  // anywhere else on the view drags to look around, and a quick tap acts (walk.js).
-  const nub = h('i', {});
-  const stick = h('div', { class: 'stick', 'aria-hidden': 'true' }, nub);
-  const stickZone = h('div', { class: 'stick-zone', 'aria-label': 'Walk and turn' }, stick);
-  const R = 56; // how far the knob travels, px
-  let stickId = null, sox = 0, soy = 0;
-  const stickSet = (e) => {
-    let x = (e.clientX - sox) / R, y = (e.clientY - soy) / R;
-    const m = Math.hypot(x, y);
-    if (m > 1) { x /= m; y /= m; }
-    nub.style.transform = `translate(${x * R}px, ${y * R}px)`;
-    H.walkStick(x, y);
-  };
-  const stickEnd = (e) => {
-    if (e.pointerId !== stickId) return;
-    stickId = null;
-    nub.style.transform = '';
-    stick.classList.remove('on');
-    stick.style.left = stick.style.top = '';
-    H.walkStick(0, 0);
-  };
-  stickZone.addEventListener('pointerdown', (e) => {
-    if (stickId !== null) return;
-    e.preventDefault();
-    stickId = e.pointerId;
-    try { stickZone.setPointerCapture(e.pointerId); } catch { /* still works without */ }
-    const z = stickZone.getBoundingClientRect();
-    sox = e.clientX; soy = e.clientY;
-    stick.style.left = (e.clientX - z.left) + 'px';
-    stick.style.top = (e.clientY - z.top) + 'px';
-    stick.classList.add('on');
-    stickSet(e);
-  });
-  stickZone.addEventListener('pointermove', (e) => { if (e.pointerId === stickId) stickSet(e); });
-  stickZone.addEventListener('pointerup', stickEnd);
-  stickZone.addEventListener('pointercancel', stickEnd);
-  const tbtn = (label, cls, fn) => h('button', { class: 'tbtn ' + cls, onpointerdown: (e) => { e.preventDefault(); fn(); } }, label);
-  const specialBtn = tbtn('Special', 'special', () => H.walkSpecial());
-  const endBtn = tbtn('End turn', 'end', () => H.walkEndTurn());
-  const touch = h('div', { class: 'touch' }, stickZone,
-    h('div', { class: 'tbtns' }, specialBtn, endBtn, tbtn('Jump', 'jump', () => H.walkJump()), tbtn('Act', 'act', () => H.walkAct())),
-    tbtn('✕', 'leave', () => H.walkExit()));
+  const leaveBtn = h('button', { class: 'tbtn leave', title: 'Pause the game (Esc)', 'aria-label': 'Pause the game', onclick: () => H.walkExit() }, '✕');
   const touchOn = () => root.classList.add('touch-on');
   if (matchMedia('(pointer: coarse)').matches) touchOn();
   window.addEventListener('touchstart', touchOn, { passive: true, once: true });
@@ -404,8 +362,9 @@ export function buildUI(root, H) {
   // main.js moves them over the 3D view every frame
   const overlay = h('div', { class: 'overlay' });
   const bars = [];
-  const walkhud = h('div', { class: 'walkhud' }, hurt, overlay, cross, prompt, purse, hpBar, heroLine, torchIcon, walkName, minimap, banner, dice, gamelog, turnbar, touch,
-    h('div', { class: 'walkhelp' }, 'WASD move · mouse look · Shift run · Space jump · E or click to act · R special · F torch · Esc to return'));
+  const walkhelp = h('div', { class: 'walkhelp' }, 'Click a square to walk, a creature to attack · 1–9 choose an attack · Enter ends your turn · drag pans, right-drag turns · Esc pauses');
+  const playbar = h('div', { class: 'playbar' }, walkhelp, turnbar, attackbar); // stacked at the bottom, whatever their height
+  const walkhud = h('div', { class: 'walkhud' }, hurt, overlay, prompt, purse, hpBar, heroLine, walkName, banner, dice, gamelog, playbar, leaveBtn);
 
   // ---------- choose a hero ----------
   const classBg = h('div', { class: 'modal-bg' });
@@ -414,12 +373,11 @@ export function buildUI(root, H) {
     const card = (id, c) => h('button', { class: 'start hero' + (id === last ? ' on' : ''), onclick: () => { close(); onPick(id); } },
       h('div', {}, h('b', {}, c.name), h('span', {}, c.blurb),
         h('span', { class: 'hero-stats' }, `${c.hp} health · AC ${c.ac} · moves ${c.speed * CELL} ft`),
-        h('span', { class: 'hero-stats' }, `${c.attack.name}: +${c.attack.bonus} to hit, ${c.attack.dmg}`),
-        h('span', {}, `${c.special.name} (${c.special.uses}): ${c.special.text}`)));
+        h('ul', { class: 'hero-attacks' }, c.attacks.map((a) => h('li', {}, h('b', {}, a.name), ` ${describeAttack(a)}`)))));
     classBg.innerHTML = '';
     classBg.append(h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Choose your hero' },
       h('h2', {}, 'Choose your hero'),
-      h('p', { class: 'lede' }, 'Fights are played in turns. On your turn you move up to your speed and take one action; every attack is a d20 roll against armour class (AC). Find the exit to finish the run.'),
+      h('p', { class: 'lede' }, 'Fights are played in turns, as in D&D. On your turn you move up to your speed, take one action and one bonus action; every attack is a d20 roll against armour class (AC). Click a square to walk, a creature to attack it. Find the exit to finish the run.'),
       h('div', { class: 'starts heroes' }, Object.entries(classes).map(([id, c]) => card(id, c))),
       h('div', { class: 'foot' },
         h('button', { class: 'btn', onclick: () => { close(); onPick(null); } }, 'Just look around'),
@@ -432,9 +390,9 @@ export function buildUI(root, H) {
   function askResume(text, { resume, restart }) {
     const close = () => resumeBg.classList.remove('open');
     resumeBg.innerHTML = '';
-    resumeBg.append(h('div', { class: 'modal summary won', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'A walk is paused' },
-      h('h2', {}, 'A walk is paused'),
-      h('p', { class: 'lede' }, `${text}. Resume it where you left it, or start again from the beginning. Changing the map resets a paused walk.`),
+    resumeBg.append(h('div', { class: 'modal summary won', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'A game is paused' },
+      h('h2', {}, 'A game is paused'),
+      h('p', { class: 'lede' }, `${text}. Resume it where you left it, or start again from the beginning. Changing the map resets a paused game.`),
       h('div', { class: 'foot' },
         h('button', { class: 'btn', onclick: close }, 'Cancel'),
         h('button', { class: 'btn', onclick: () => { close(); restart(); } }, 'Start again'),
@@ -525,10 +483,11 @@ export function buildUI(root, H) {
       row('Place', 'Left-click; drag to paint'), row('Rotate piece', 'R (Shift+R back)'), row('Room tool', 'B'), row('Erase tool', 'X, or Delete'),
       row('Move the view (no building)', 'H or Esc'), row('Select, move, turn, delete a placed piece', 'M, then click it'), row('Copy the selected piece', 'Ctrl+D'), row('Copy a piece', 'I, or Alt+click'), row('Deselect', 'Esc'), row('Undo / redo', 'Ctrl+Z / Ctrl+Shift+Z'), row('Cut walls down', 'C'),
       row('Height tool (Shift-click does the opposite)', 'L'), row('Grid', 'G'), row('Top-down view', 'T'), row('Overall light', '- and ='), row('Time of day', '[ and ] move an hour; P plays'),
-      h('h3', {}, 'Walking'),
-      row('Play', 'V'), row('Move / run', 'WASD / Shift'), row('Jump (clears a trap, gains one 2.5 ft level)', 'Space'), row('Open doors, loot chests, attack', 'E or click'),
-      row('Your class’s special action', 'R'), row('End your turn in a fight', 'Enter or T'), row('Torch', 'F'), row('Peaceful (creatures do not attack)', 'P'), row('Back to the editor', 'Esc'),
-      row('Gamepad', 'Sticks move and look; A jump, X act, Y special, B end turn'), row('Touch', 'Left thumb walks and turns; drag elsewhere to look; tap or Act to act')),
+      h('h3', {}, 'Playing'),
+      row('Play', 'V'), row('Walk, open doors, loot chests', 'Click a square or a thing'), row('Attack', 'Click a creature'),
+      row('Choose an attack or feature', '1–9, or the bar at the bottom'), row('End your turn in a fight', 'Enter or Space'),
+      row('Move the view while playing', 'Drag, right-drag, wheel, WASD, Q / E'), row('Peaceful (creatures do not attack)', 'P'), row('Pause and go back to the editor', 'Esc or ✕'),
+      row('Touch', 'Tap to walk or attack; drag to pan; two fingers turn and zoom')),
     h('div', { class: 'foot' }, h('span', {}, 'Your map saves itself in this browser as you work.'), h('button', { class: 'btn', onclick: () => helpBg.classList.remove('open') }, 'Close'))));
 
   // ---------- export / import dialog ----------
@@ -566,7 +525,7 @@ export function buildUI(root, H) {
         h('li', {}, 'With Move selected, drag to slide the view. Right-drag turns it, scroll zooms.'),
         h('li', {}, 'Choose a piece in the palette, then click the map to place it or drag to paint.'),
         h('li', {}, 'Press Esc to go back to Move.'),
-        h('li', {}, 'Press Play (or V) to walk through what you built.'))),
+        h('li', {}, 'Press Play (or V) to play what you built as a hero.'))),
     h('button', { class: 'btn primary', onclick: () => { coach.hidden = true; try { localStorage.setItem('dungeon-forge:coached', '1'); } catch { /* ignore */ } } }, 'Got it'));
 
   const loading = h('div', { class: 'loading' }, h('div', {}, 'Dungeon Forge', h('small', {}, 'Carving stone…')));
@@ -635,24 +594,38 @@ export function buildUI(root, H) {
       walkhud.classList.toggle('on', on);
       hurt.classList.remove('on'); // showing the HUD again would replay the red flash
     },
-    setPrompt(text, kind = null, sub = null) {
-      cross.className = 'cross' + (kind ? ' ' + kind : '');
+    // what a click would do, beside the pointer
+    setPrompt(text, kind = null, sub = null, x = 0, y = 0) {
       if (!text) { prompt.style.display = 'none'; prompt._key = ''; return; }
       prompt.style.display = 'block';
+      const left = Math.min(x + 18, window.innerWidth - prompt.offsetWidth - 8);
+      prompt.style.transform = `translate(${Math.max(8, left)}px, ${y + 20}px)`;
+      prompt.className = 'prompt' + (kind ? ' ' + kind : '');
       const key = text + '|' + (sub || '');
-      if (prompt._key === key) return; // unchanged since the last frame
+      if (prompt._key === key) return; // unchanged since the last time
       prompt._key = key;
       prompt.innerHTML = '';
-      prompt.append(h('span', { class: 'key' }, root.classList.contains('touch-on') ? 'Tap' : 'E'), text, sub ? h('small', {}, sub) : null);
+      prompt.append(h('b', {}, text));
+      if (sub) prompt.append(h('small', {}, sub));
     },
     // the game's state for the HUD (see Game.pushHud)
     setGame(g) {
       heroLine.textContent = g.cls ? `${g.cls} · AC ${g.ac}` + (g.keys ? ` · ${g.keys} ${g.keys === 1 ? 'key' : 'keys'}` : '') : 'Looking around';
-      specialBtn.textContent = g.special ? `${g.special.name} (${g.special.uses})` : 'Special';
-      specialBtn.hidden = !g.special;
       const c = g.combat;
       walkhud.classList.toggle('fighting', !!c);
-      banner.hidden = turnbar.hidden = endBtn.hidden = !c;
+      // the attack bar
+      attackbar.hidden = !g.options.length;
+      attackbar.innerHTML = '';
+      for (const o of g.options) {
+        const pips = o.max ? h('span', { class: 'uses' }, `${o.uses}/${o.max}`) : null;
+        attackbar.append(h('button', {
+          class: 'atk' + (o.selected ? ' on' : '') + (o.ready ? '' : ' off') + (o.self ? ' self' : ''),
+          title: `${o.name} (${COST_NAME[o.cost]}): ${o.text}${o.ready ? '' : `\n${o.why}`}`,
+          'aria-pressed': o.selected ? 'true' : 'false',
+          onclick: () => H.walkChoose(o.id),
+        }, h('kbd', {}, String(o.key)), h('span', { class: 'nm' }, o.name), h('span', { class: 'cost ' + o.cost }, COST_NAME[o.cost]), pips));
+      }
+      banner.hidden = turnbar.hidden = !c;
       if (!c) return;
       const mine = c.turn === 'hero';
       banner.className = 'banner' + (mine ? ' mine' : '');
@@ -661,9 +634,10 @@ export function buildUI(root, H) {
         h('div', { class: 'order' }, c.order.map((o) => h('i', { class: o.current ? 'on' : '' }, o.name))));
       turnbar.innerHTML = '';
       if (mine) {
-        turnbar.append(h('span', { class: c.moveLeft ? '' : 'spent' }, `Move ${c.moveLeft * CELL} ft`), h('span', { class: c.action ? '' : 'spent' }, c.action ? 'Action ready' : 'Action used'),
-          g.special ? h('span', { class: g.special.uses ? '' : 'spent' }, h('kbd', {}, 'R'), `${g.special.name} (${g.special.uses})`) : null,
-          h('span', {}, h('kbd', {}, 'Enter'), 'End turn'));
+        const act = c.attacks > 0 ? `${c.attacks} more ${c.attacks === 1 ? 'attack' : 'attacks'}` : c.action ? 'Action' : 'Action used';
+        turnbar.append(h('span', { class: c.move ? '' : 'spent' }, `Move ${c.move * CELL} ft`), h('span', { class: c.action ? '' : 'spent' }, act),
+          h('span', { class: c.bonus ? '' : 'spent' }, c.bonus ? 'Bonus action' : 'Bonus used'),
+          h('button', { class: 'endturn', onclick: () => H.walkEndTurn() }, h('kbd', {}, 'Enter'), 'End turn'));
       } else turnbar.append(h('span', { class: 'spent' }, 'Wait for your turn'));
     },
     // one roll of the dice: { title, die (the d20, or null), sub, outcome, tone, lines }
@@ -690,7 +664,6 @@ export function buildUI(root, H) {
       while (gamelog.children.length > 5) gamelog.firstChild.remove();
     },
     clearGame() { gamelog.innerHTML = ''; dice.classList.remove('on'); hurt.classList.remove('on'); clearTimeout(rollTimer); clearInterval(rollSpin); },
-    setTorch(on) { torchIcon.classList.toggle('on', on); },
     addFloat(text, kind) {
       const el = h('div', { class: 'float ' + kind }, text);
       overlay.append(el);
@@ -719,9 +692,8 @@ export function buildUI(root, H) {
     // a walk waits to be resumed (text describes it), or none does (null)
     setPaused(text) {
       walkBtn.querySelector('.play-label').textContent = text ? 'Resume' : 'Play';
-      walkBtn.title = text ? `A game is paused: ${text}. Changing the map resets it. (V)` : 'Play your dungeon in first person (V)';
+      walkBtn.title = text ? `A game is paused: ${text}. Changing the map resets it. (V)` : 'Play your dungeon as a hero, in turns (V)';
     },
-    minimap,
     isTouch: () => root.classList.contains('touch-on'),
     setHealth(hp, max, peaceful, wasHit = false) {
       hpFill.style.width = (100 * hp / max) + '%';

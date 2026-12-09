@@ -103,13 +103,14 @@ The first build compiles a few hundred Rust crates and takes several minutes; la
 | `src/lights.js` | A fixed pool of point lights (4 with shadows) reassigned to the nearest flames, so shaders never recompile |
 | `src/environment.js` | Sky, sun and moon, landscapes, terrain, scattered vegetation and weather particles |
 | `src/editor.js` | Camera, grid, ghost previews and the editing tools |
-| `src/walk.js` | First-person movement, jumping, collision, what the walker aims at, and input (keyboard and mouse, gamepad, touch) |
-| `src/rules.js` | Tabletop rules as plain data and dice: the four hero classes, creature stats, attack and saving rolls. Change the balance here |
+| `src/walk.js` | The game's controls in the editor's view: what is under the pointer, a plan for each click (walk, attack, use), walking the hero square by square, hover marks and the prompt |
+| `src/heroes.js` | The four hero figures (fighter, rogue, wizard, cleric), built on the creature body, and their ring colours |
+| `src/rules.js` | Tabletop rules as plain data and dice: the four heroes with their attacks and features, creature stats (with damage types, Strength and Wisdom), attack and saving rolls, hit chances. Change the balance here |
 | `src/adventure.js` | Reads how a map can be walked and adds a start, exit, locked door with key and traps (the menu's *Make this map a game*, the samples and the random keep) |
 | `src/furniture.js` | The everyday furniture (tables, chair, bench, bed, bookshelf, throne), modelled at real size for 5 ft squares |
 | `src/creatures.js` | The creature models, built on one shared two-legged body with a weapon arm that swings |
 | `src/fx.js` | Pooled glowing effects for the game: bolts, bursts and sparks |
-| `src/game.js` | The game played in walk mode: noticing, initiative, turns, creature path-finding and attacks, traps, keys, the exit and the end-of-run summary |
+| `src/game.js` | The game: noticing, initiative, turns (move, action, bonus action), the hero's attacks and features, opportunity attacks, conditions, path-finding for the hero and the creatures, traps, keys, the exit and the end-of-run summary |
 | `src/samples.js` | The first eight sample maps, the random keep generator, themed room furnishing and the map-building helpers |
 | `src/moreSamples.js` | Eight more sample maps, with `room()` and `enclose()` helpers for walled rooms and caves |
 | `src/presets.js` | The list of finished maps on the welcome screen: title, text, tags, landscape, time and builder |
@@ -129,7 +130,7 @@ The first build compiles a few hundred Rust crates and takes several minutes; la
 - Point-light shadows render dungeon geometry only. The landscape is excluded through render layers.
 - **Graphics: auto** (menu, the default) changes the drawing resolution to follow the frame rate (`AutoScale` in `src/perf.js`). Two slow seconds in a row step it down (100, 85, 72, 60, 50 % of full, bloom off below 65 %); a calm stretch tries one step back up, and waits twice as long next time if that step was too much. If the lowest step is still below 24 frames a second it switches to the low preset; if the lower resolution gained nothing (the CPU or a capped display is the limit) it returns to full resolution and stops trying until the next map or walk. *Download picture* always draws at full resolution.
 - **Graphics: high** keeps full resolution and never changes by itself. It alone adds ambient occlusion (`GTAOPass`, which draws the scene a second time) and a final grade (contrast, colour, darker corners); auto and low never run them. **Graphics: low** uses 8 lights, 1 shadowed light, no bloom and pixel ratio 1. Auto starts from the low preset on phones, on machines with 2 or fewer CPU cores and on GPUs with small shader limits, and any setting falls back to it when a shader fails to compile.
-- Measured on an RTX 3060 laptop GPU at 1024 × 768: a frame of the crypt costs about 3 ms, nearly all of it CPU time submitting draw calls; game logic is under 0.3 ms. The GPU cost is per pixel, about 0.5 ms per megapixel in the editor and two to three times that in first person, which is what an integrated GPU runs out of first. It was not measured on an integrated GPU.
+- Measured on an RTX 3060 laptop GPU at 1024 × 768: a frame of the crypt costs about 3 ms, nearly all of it CPU time submitting draw calls; game logic is under 0.3 ms. The GPU cost is per pixel, about 0.5 ms per megapixel in the editor view, which is also the view the game is played in; that is what an integrated GPU runs out of first. It was not measured on an integrated GPU.
 - Drawing errors and GPU resets show a visible message instead of a frozen canvas.
 
 ### Map file format

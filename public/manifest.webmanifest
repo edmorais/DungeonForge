@@ -1,7 +1,7 @@
 {
   "name": "Dungeon Forge",
   "short_name": "Dungeon Forge",
-  "description": "Build a fantasy dungeon square by square on a 5 ft grid, then play it in first person.",
+  "description": "Build a fantasy dungeon square by square on a 5 ft grid, then play it as a hero in turn-based fights.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

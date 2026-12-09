@@ -9,9 +9,9 @@ import { flame, skullAt } from './models.js';
 // here costs few draw calls.
 const PI = Math.PI;
 // the upper part of a ball: helmets, shoulder plates
-const DOME = (r, part = 0.5) => new THREE.SphereGeometry(r, 12, 6, 0, PI * 2, 0, PI * part);
+export const DOME = (r, part = 0.5) => new THREE.SphereGeometry(r, 12, 6, 0, PI * 2, 0, PI * part);
 
-function creature() {
+export function creature() {
   const g = G();
   const body = dyn(G(), { creature: true });
   g.add(body);
@@ -21,7 +21,7 @@ function creature() {
 // An arm hanging from a shoulder at (x, y): upper arm, elbow, forearm, hand. `up` swings the whole
 // arm forward (negative) from the shoulder, `bend` folds the elbow. Returns { root, hand }; things
 // held go into `hand`, whose +z points along the knuckles (up and forward for a raised arm).
-function arm(parent, { x, y, z = 0, len, r, skin, cuff = skin, up = 0, bend = -0.3, out = 0.1 }) {
+export function arm(parent, { x, y, z = 0, len, r, skin, cuff = skin, up = 0, bend = -0.3, out = 0.1 }) {
   const root = G();
   root.position.set(x, y, z);
   add(root, SP(r * 1.3, 8, 6), cuff, 0, 0, 0);
@@ -44,7 +44,7 @@ function arm(parent, { x, y, z = 0, len, r, skin, cuff = skin, up = 0, bend = -0
 // Legs, torso, neck, head and two arms. Sizes in feet: `hip` is the leg length, `torso` the trunk,
 // `sw` half the shoulder width, `lr` and `ar` the leg and arm thickness, `hr` the head's radius.
 // Returns { head, handR, handL, top } so each creature can add its face, clothes and weapon.
-function biped(b, { skin, hip, torso, sw, lr, ar, hr, wear = skin, legs = skin, belly = 1, bare = false, fwd = 0.06, armLen = torso * 1.05 }) {
+export function biped(b, { skin, hip, torso, sw, lr, ar, hr, wear = skin, legs = skin, belly = 1, bare = false, fwd = 0.06, armLen = torso * 1.05 }) {
   const top = hip + torso;
   for (const s of [-1, 1]) {
     const x = s * sw * 0.48;
@@ -70,16 +70,16 @@ function biped(b, { skin, hip, torso, sw, lr, ar, hr, wear = skin, legs = skin, 
   return { head, handR: right.hand, handL: left.hand, top };
 }
 
-const eyes = (head, m, x, y, z, r) => { for (const s of [-1, 1]) add(head, SP(r, 6, 4), m, s * x, y, z); };
+export const eyes = (head, m, x, y, z, r) => { for (const s of [-1, 1]) add(head, SP(r, 6, 4), m, s * x, y, z); };
 
 // Held weapons are built along +y from the grip. In the raised hand they point up and a little
 // back over the shoulder, not at the walker's face; the swing of the arm brings them forward.
-function hold(hand, weapon, tilt = -0.38) {
+export function hold(hand, weapon, tilt = -0.38) {
   weapon.rotation.x = PI / 2 + tilt;
   hand.add(weapon);
   return weapon;
 }
-function blade(len, w, mat = 'steel', guard = 'blackIron') {
+export function blade(len, w, mat = 'steel', guard = 'blackIron') {
   const s = G();
   add(s, BX(w, len, 0.035), mat, 0, len / 2 + 0.12, 0);
   add(s, CO(w * 0.72, w * 1.6, 4), mat, 0, len + 0.12 + w * 0.8, 0).scale.z = 0.07;

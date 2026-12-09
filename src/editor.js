@@ -134,6 +134,39 @@ export class Editor {
     if (!on) this.cancelDrag();
   }
 
+  // The game is played in this same view: the building tools rest, the camera still moves as with
+  // the Move tool (drag pans, right-drag or two fingers turn, the wheel or a pinch zooms), and the
+  // grid stays on the floor. Clicks belong to the game (walk.js).
+  setPlay(on) {
+    this.playing = on;
+    this.setEnabled(!on);
+    if (on) {
+      this.controls.enabled = true;
+      this.overlay.visible = true;
+      for (const o of this.overlay.children) if (o !== this.grid && o !== this.border) o.visible = false;
+      this.controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
+      this.controls.touches.ONE = THREE.TOUCH.PAN;
+      this.dom.style.cursor = 'default';
+    } else {
+      this.applyToolControls();
+      this.refreshPreview();
+    }
+  }
+  // glide the view so it centres on a point, keeping its angle and distance
+  // (and, given `dist`, no farther away than that)
+  follow(p, dt, rate = 3, dist = 0) {
+    const t = this.controls.target;
+    const k = Math.min(1, dt * rate);
+    const dx = (p.x - t.x) * k, dz = (p.z - t.z) * k;
+    t.x += dx; t.z += dz;
+    this.camera.position.x += dx; this.camera.position.z += dz;
+    if (dist) {
+      const off = this.camera.position.clone().sub(t);
+      const len = off.length();
+      if (len > dist) this.camera.position.copy(t).add(off.setLength(len + (dist - len) * k));
+    }
+  }
+
   // ---------- selection ----------
   select(id) {
     this.item = id ? byId[id] : null;
@@ -764,7 +797,7 @@ export class Editor {
   }
 
   update(dt) {
-    if (!this.enabled) return;
+    if (!this.enabled && !this.playing) return;
     // keyboard panning
     const k = this.keys;
     const f = new THREE.Vector3();

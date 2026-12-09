@@ -6,6 +6,7 @@ import { byId, POSTS, POST_RANK, framePost } from './catalog.js';
 import { splitPrototype, InstancedSet } from './geom.js';
 import { cutPlane } from './materials.js';
 import { footprint, parseEdge, edgeKey, edgeCenter } from './state.js';
+import { HEROES, HERO_COLOUR } from './heroes.js';
 
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 // the sets that hold walk-mode state (see saveRuntime)
@@ -399,7 +400,8 @@ export class World {
   setCeilingHidden(on) { this.ceilingHidden = on; this.applyLayerVisibility(); }
 
   applyLayerVisibility() {
-    const hideHigh = (this.cutHeight < WALL_H && !this.walkMode);
+    // the game is played in the editor's own view, so the walls are cut the same way there
+    const hideHigh = this.cutHeight < WALL_H;
     const hideCeil = hideHigh || this.ceilingHidden;
     for (const [key, s] of this.sets) {
       const L = this.setLayer.get(key);
@@ -456,40 +458,134 @@ export class World {
     this.spotted.clear();
     this.unlocked.clear();
     for (const d of this.dynObjs.values()) {
-      if (d.creature) { d.creature.fall = 0; d.creature.hit = 0; d.creature.attack = 0; d.creature.path = null; d.group.position.copy(d.creature.home); }
+      if (d.creature) { d.creature.fall = 0; d.creature.prone = false; d.creature.down = 0; d.creature.hit = 0; d.creature.attack = 0; d.creature.path = null; d.group.position.copy(d.creature.home); }
       if (d.trap) d.trap.until = 0;
     }
     for (const L of this.lights) { L.pos.copy(L.home); L.intensity = L.full; }
     this.lightsMoved = true;
-    this.showReach([]);
+    this.clearMarks();
     this.refreshTraps();
     this.needsShadow = true;
   }
 
   // The squares the hero can still walk to this turn, as faint tiles on the floor ([] hides them).
-  showReach(cells) {
-    if (!this.reachMesh) {
+  showReach(cells) { this.showMarks('reach', cells); }
+
+  // Square outlines on the floor, one set per kind: 'reach' (where the hero can still walk),
+  // 'area' (what a fireball would catch), 'hover' (the square under the pointer), 'path'.
+  showMarks(kind, cells) {
+    if (!this.marks) this.marks = {};
+    let mesh = this.marks[kind];
+    if (!mesh) {
       if (!cells.length) return;
       // a square outline with four corner ticks: clear on any floor, and it hides nothing
-      const a = CELL / 2 - 0.2, b = a - 0.14, pos = [];
+      const inset = kind === 'path' ? 1.55 : kind === 'hover' ? 0.12 : 0.2;
+      const a = CELL / 2 - inset, b = a - (kind === 'hover' ? 0.22 : 0.14), pos = [];
       const quad = (x0, z0, x1, z1) => pos.push(x0, 0, z0, x0, 0, z1, x1, 0, z1, x0, 0, z0, x1, 0, z1, x1, 0, z0);
-      quad(-a, -a, a, -b); quad(-a, b, a, a); quad(-a, -b, -b, b); quad(b, -b, a, b);
+      if (kind === 'path') quad(-a, -a, a, a); // a small dot in the middle of each square
+      else { quad(-a, -a, a, -b); quad(-a, b, a, a); quad(-a, -b, -b, b); quad(b, -b, a, b); }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      this.reachMesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0x8fe0d0, transparent: true, opacity: 0.6, depthWrite: false }), 640);
-      this.reachMesh.frustumCulled = false;
-      this.reachMesh.renderOrder = 4;
-      this.root.add(this.reachMesh);
+      const colour = { reach: 0x8fe0d0, area: 0xff6a3a, hover: 0xfff2d0, path: 0xfff2d0 }[kind];
+      mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: kind === 'reach' ? 0.6 : 0.85, depthWrite: false }), 640);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = kind === 'reach' ? 4 : 5;
+      this.root.add(mesh);
+      this.marks[kind] = mesh;
     }
     const n = Math.min(cells.length, 640);
     for (let k = 0; k < n; k++) {
       const [i, j] = cells[k];
-      const stair = this.stairHeight(cellX(i), cellZ(j));
-      this.reachMesh.setMatrixAt(k, _m.makeTranslation(cellX(i), (stair === null ? this.floorTop(i, j) : stair) + 0.06, cellZ(j)));
+      mesh.setMatrixAt(k, _m.makeTranslation(cellX(i), this.walkY(i, j) + (kind === 'reach' ? 0.06 : 0.08), cellZ(j)));
     }
-    this.reachMesh.count = n;
-    this.reachMesh.visible = n > 0;
-    this.reachMesh.instanceMatrix.needsUpdate = true;
+    mesh.count = n;
+    mesh.visible = n > 0;
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+  clearMarks() { if (this.marks) for (const m of Object.values(this.marks)) m.visible = false; }
+  // the height to stand at in the middle of a square: a stair's surface, or the floor
+  walkY(i, j) {
+    const stair = this.stairHeight(cellX(i), cellZ(j));
+    if (stair !== null) return stair;
+    const f = this.state.floorAt(i, j);
+    if (f === 'water') return this.state.topAt(i, j) - 0.9;
+    return this.floorTop(i, j);
+  }
+
+  // ---------- the hero's figure (the game) ----------
+  // classId null takes the figure away
+  setHero(classId) {
+    if (this.hero) { this.root.remove(this.hero.group); this.hero = null; }
+    if (!classId || !HEROES[classId]) return;
+    const { dynamic } = splitPrototype(HEROES[classId]());
+    const g = new THREE.Group();
+    g.add(dynamic);
+    const h = { group: g, n: null, arm: null, y: 0, yaw: 0, want: 0, hit: 0, attack: 0, fall: 0, walking: false, down: false };
+    g.traverse((n) => {
+      if (n.userData.creature) { h.n = n; h.y = n.position.y; }
+      if (n.userData.arm) h.arm = { n, rx: n.rotation.x };
+      if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; }
+    });
+    // a ring in the hero's colour on the floor, so the figure is easy to find from far away
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.75, 2.15, 40), new THREE.MeshBasicMaterial({ color: HERO_COLOUR[classId], transparent: true, opacity: 0.85, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.09;
+    ring.renderOrder = 6;
+    g.add(ring);
+    this.root.add(g);
+    this.hero = h;
+  }
+  heroPos() { return this.hero ? this.hero.group.position : null; }
+  placeHero(x, y, z) { if (this.hero) { this.hero.group.position.set(x, y, z); this.needsShadow = true; } }
+  faceHero(x, z) { const h = this.hero; if (h) { const p = h.group.position; if (Math.hypot(x - p.x, z - p.z) > 0.1) h.want = Math.atan2(x - p.x, z - p.z); } }
+  heroWalking(on) { if (this.hero) this.hero.walking = on; }
+  heroAttack() { if (this.hero) this.hero.attack = 0.5; }
+  heroHit() { if (this.hero) this.hero.hit = 0.35; }
+  heroDown(on = true) { if (this.hero) { this.hero.down = on; if (!on) this.hero.fall = 0; } }
+  updateHero(dt, time) {
+    const h = this.hero;
+    if (!h || !h.n) return;
+    const n = h.n;
+    const diff = ((h.want - h.yaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    h.yaw += diff * Math.min(1, dt * 10);
+    if (h.down) {
+      h.fall = Math.min(1, h.fall + dt * 2.5);
+      const e = 1 - Math.pow(1 - h.fall, 3);
+      n.rotation.set(-1.45 * e, h.yaw, 0);
+      n.position.set(0, h.y + 0.25 * e, 0);
+      this.needsShadow = true;
+      return;
+    }
+    let lunge = 0, swing = 0;
+    if (h.attack > 0) {
+      h.attack -= dt;
+      const f = 1 - Math.max(0, h.attack) / 0.5;
+      lunge = Math.sin(f * Math.PI);
+      swing = Math.sin(f * Math.PI * 2);
+    }
+    let shake = 0;
+    if (h.hit > 0) { h.hit -= dt; shake = Math.sin(h.hit * 70) * 0.18 * (h.hit / 0.35); }
+    const breathe = Math.sin(time * 2.2);
+    n.rotation.set(0, h.yaw, h.walking ? Math.sin(time * 11) * 0.06 : 0);
+    n.position.set(shake + Math.sin(h.yaw) * lunge * 0.9, h.y + breathe * 0.03 + (h.walking ? Math.abs(Math.sin(time * 11)) * 0.16 : 0), Math.cos(h.yaw) * lunge * 0.9);
+    if (h.arm) h.arm.n.rotation.x = h.arm.rx - swing * 0.85;
+    if (h.walking || h.attack > 0 || h.hit > 0) this.needsShadow = true;
+  }
+  // the figures and doors under a ray from the camera: [{ kind: 'creature' | 'door', id, key }]
+  pickFigures(raycaster) {
+    const list = [];
+    for (const ob of this.creatures) {
+      if (this.defeated.has(ob.id)) continue;
+      const d = this.dynObjs.get(ob.id);
+      if (d) list.push([d.group, { kind: 'creature', id: ob.id }]);
+    }
+    for (const [k, de] of this.dynEdges) if (de.group.visible !== false) list.push([de.group, { kind: 'door', key: k }]);
+    let best = null, bd = Infinity;
+    for (const [g, info] of list) {
+      const hit = raycaster.intersectObject(g, true)[0];
+      if (hit && hit.distance < bd) { bd = hit.distance; best = { ...info, point: hit.point, distance: hit.distance }; }
+    }
+    return best;
   }
 
   // A paused walk: everything resetRuntime() wipes, as plain data, and how to put it back.
@@ -552,6 +648,11 @@ export class World {
     this.runtimePos.set(id, cell);
     const c = this.creatureAt(id);
     if (c) c.path = points.map((p) => new THREE.Vector3(...p));
+  }
+  // knock a creature down, or stand it up again (the game's Shove)
+  creatureProne(id, on) {
+    const c = this.creatureAt(id);
+    if (c) c.prone = on;
   }
   // play a creature's attack: a lunge and a swing of its weapon arm
   creatureAttack(id) {
@@ -714,6 +815,10 @@ export class World {
           n.rotation.y = c.yaw;
           n.rotation.x = 0;
           n.rotation.z = c.path ? Math.sin(time * 11) * 0.07 : 0; // a rolling gait while it walks
+          // knocked prone: it lies on its back until its next turn
+          const down = c.prone ? 1 : 0;
+          if ((c.down || 0) !== down) { c.down = (c.down || 0) + Math.sign(down - (c.down || 0)) * Math.min(Math.abs(down - (c.down || 0)), dt * 4); moving = true; }
+          if (c.down > 0) { n.rotation.x = -1.35 * c.down; n.position.y = c.y + 0.25 * c.down; }
         }
         // an attack: a short lunge at the walker, the weapon arm drawn back and then brought down
         let lunge = 0, swing = 0;
@@ -755,6 +860,7 @@ export class World {
       f.n.scale.set(1 - (s - 1) * 0.5, s, 1 - (s - 1) * 0.5);
       f.n.rotation.y = time * 2 + f.ph;
     }
+    this.updateHero(dt, time);
     this.syncFlames();
     if (moving) this.needsShadow = true;
   }

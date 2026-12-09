@@ -2,7 +2,7 @@
 
 **Build a fantasy dungeon square by square, set the land and the hour around it, then walk its halls yourself.**
 
-Dungeon Forge is a 3D map maker for tabletop role-playing games and anyone who likes building things. Everything snaps to a grid of 5 ft squares, the scale most tabletop games use. Lay out floors and walls, hang doors, light torches, furnish rooms and hide treasure (and a few monsters). Then set the landscape, choose the hour and the light, and step inside in first person. When you are done, export a top-down battle map for your virtual tabletop.
+Dungeon Forge is a 3D map maker for tabletop role-playing games and anyone who likes building things. Everything snaps to a grid of 5 ft squares, the scale most tabletop games use. Lay out floors and walls, hang doors, light torches, furnish rooms and hide treasure (and a few monsters). Then set the landscape, choose the hour and the light, and play it as a hero in turn-based fights. When you are done, export a top-down battle map for your virtual tabletop.
 
 It runs in your web browser. Try it at <https://edmorais.github.io/DungeonForge/> !
 
@@ -22,7 +22,7 @@ Made with Claude Opus 5.5.
 - [Raising and sinking the ground](#raising-and-sinking-the-ground)
 - [Stairs](#stairs)
 - [Setting the scene](#setting-the-scene)
-- [Walking through your dungeon](#walking-through-your-dungeon)
+- [Playing your dungeon](#playing-your-dungeon)
 - [Saving, sharing and battle maps](#saving-sharing-and-battle-maps)
 - [Keyboard, mouse and touch reference](#keyboard-mouse-and-touch-reference)
 - [Tips and troubleshooting](#tips-and-troubleshooting)
@@ -50,7 +50,7 @@ Made with Claude Opus 5.5.
 - **Raised and sunken ground**: platforms, terraces, pits and cellars from 30 ft up to 30 ft down, joined by stairs.
 - **Ten settings around your map**: verdant meadow, dark forest, desert dunes, frozen tundra, volcanic wastes, haunted swamp, mountain highlands, the Underdark cavern, a dark void, or a gaming table where your dungeon is a model beside dice and a character sheet.
 - **Any hour of the day**, with a real sky, sun, moon and stars, and moving shadows.
-- **A first-person walk** through what you built, with doors to open, chests to loot and monsters that fight back.
+- **A tactical game** on what you built: a hero figure on the grid, doors to open, chests to loot and monsters that fight back in turns, with rules after D&D 5e.
 - **Battle maps**: top-down pictures of your map, ready for a virtual tabletop.
 
 ---
@@ -104,7 +104,7 @@ Your work is saved in the browser as you go. Next time, choose **Continue where 
 | Dungeon name | In the middle. Click to rename your map. The name is used for exported files. |
 | Scene button | Shows the landscape and the hour, and opens the **scene panel**. The panel stays open while you work; press the button again or Esc to put it away. |
 | ↶ ↷ | Undo and redo. |
-| **Play** | Play the map in first person. |
+| **Play** | Play the map as a hero, in turns, in the same view. |
 
 **The scene panel**
 
@@ -271,47 +271,51 @@ The ♪ button turns on ambient sound: wind that suits the landscape, crackling 
 
 ---
 
-## Walking through your dungeon
+## Playing your dungeon
 
-Press **Play** (or **V**). Click once to look around with the mouse.
+Press **Play** (or **V**). The view stays the editor's: a hero figure stands on the map, and you move the camera as you do while building. Full-height walls are cut to 5 ft while you play, so nothing hides behind them (press C to change it).
 
 A map with creatures, traps, keys, a locked door or an exit is a game. You are asked to **choose a hero**, or to *just look around* (no fights, no traps, every door opens). A map with none of these is simply walked through.
 
-| To… | Press |
+| To… | Do this |
 | --- | --- |
-| Move / run | W A S D / hold Shift |
-| Look around | Move the mouse |
-| Jump | Space |
-| Open or close a door, loot a chest, drink, take a key, attack, disarm a trap | E, or click |
-| Use your hero's special action | R |
-| End your turn in a fight | Enter, or T |
-| Hold your torch up or down | F |
+| Walk | Click a square. The hero finds the way, round walls and known traps, and opens doors on the way |
+| Open or close a door, loot a chest, drink, take a key, disarm a trap, leave by the exit | Click it. The hero walks up to it first |
+| Attack | Click a creature. The hero uses the chosen attack, and walks into range first if needed |
+| Choose an attack or a feature | 1–9, or click it in the bar at the bottom |
+| End your turn in a fight | Enter or Space, or *End turn* |
+| Move the view | Drag, right-drag, the wheel, W A S D, Q / E |
 | Peaceful mode (creatures do not attack) | P |
-| Pause the walk and go back to the editor | Esc |
+| Pause the game and go back to the editor | Esc, or ✕ at the top left |
 
-**What you see.** Nothing is held in front of you. Your weapon shows only for the moment of an attack, and your torch is the light around you plus a small flame icon under your health (F puts it out).
+Point at something before you click: a line beside the pointer says what a click will do, with the chance to hit, and the floor shows the way the hero will walk. With Fireball chosen, the floor shows the area of the blast.
 
-**Pausing.** Esc pauses a walk; it does not end it. The **Play** button then reads **Resume**, and pressing it (or V) offers to resume where you left it, fight and all, or to start again. A paused walk belongs to the map as it was: **any change to the map resets it**, and the app warns you when you pick up a building tool.
+**Pausing.** Esc pauses a game; it does not end it. The **Play** button then reads **Resume**, and pressing it (or V) offers to resume where you left it, fight and all, or to start again. A paused game belongs to the map as it was: **any change to the map resets it**, and the app warns you when you pick up a building tool.
 
 ### The heroes
 
-| Hero | Health | AC | Attack | Special action |
-| --- | --- | --- | --- | --- |
-| **Fighter** | 48 | 17 | Longsword, +7 to hit, 1d8+5 | *Second wind* (2): regain 1d10+6 health without using your action |
-| **Rogue** | 36 | 15 | Short sword, +7, 1d6+5 | *Sneak attack* (3): roll two d20, keep the higher, deal 3d6 more. Also spots hidden traps 10 ft away, disarms traps well and can try to pick a lock |
-| **Wizard** | 30 | 13 | Fire bolt, +7, 2d8, up to 60 ft away | *Magic missile* (3): 3d4+6 that never misses |
-| **Cleric** | 42 | 17 | Mace, +6, 1d8+4, and 1d8 more against the undead | *Cure wounds* (3): regain 2d8+5 health |
+The four heroes are fifth-level characters. Each moves 30 ft (6 squares) a turn.
 
-The rogue moves 35 ft a turn (7 squares), the others 30 ft (6 squares). Special actions come back when you drink from a fountain or a well.
+| Hero | Health | AC | Attacks and features |
+| --- | --- | --- | --- |
+| **Fighter** | 48 | 18 | *Longsword* (melee, +7, 1d8+4) · *Handaxe* (thrown, 20/60 ft, +7, 1d6+4) · *Heavy crossbow* (100/400 ft, +5, 1d10+2, one shot a turn) · *Shove* (knocks a foe prone) · *Second wind* (bonus action, 1d10+5 health, 2 uses) · *Action surge* (one more action, 1 use). **Extra attack**: two attacks with every Attack action |
+| **Rogue** | 36 | 15 | *Short sword* (melee, +7, 1d6+4) · *Off-hand dagger* (bonus action after a short sword attack, 1d4) · *Thrown dagger* (20/60 ft, 1d4+4) · *Shortbow* (80/320 ft, 1d6+4) · bonus actions *Hide*, *Steady aim*, *Dash* and *Disengage*. **Sneak attack**: 3d6 more, once a turn, when the attack has advantage. **Uncanny dodge**: the first hit each round does half damage. Also spots hidden traps 10 ft away and can try to pick a lock |
+| **Wizard** | 30 | 13 | *Fire bolt* (120 ft, +7, 2d10 fire) · *Shocking grasp* (melee, +7, 2d8 lightning, advantage against metal armour, and the foe cannot strike as you leave) · *Magic missile* (3 darts that never miss, 3 × 1d4+1, 3 uses) · *Fireball* (150 ft, 20 ft burst, 8d6 fire, Dex save for half, 2 uses; it burns you too if you stand in it) |
+| **Cleric** | 42 | 18 | *Mace* (melee, +6, 1d6+3) · *Sacred flame* (60 ft, Dex save or 2d8 radiant) · *Guiding bolt* (120 ft, +7, 4d6 radiant, and the next attack on it has advantage, 2 uses) · *Turn undead* (undead within 30 ft make a Wis save or flee; skeletons crumble; once a fight) · *Cure wounds* (2d8+4 health, 3 uses) |
+
+Uses come back when you drink from a fountain or a well.
 
 ### Fights
 
 - A creature **notices** you from 20 ft away (30 ft if it can attack from a distance) when no wall or closed door is in the way. Creatures standing near it join in. Everyone rolls **initiative** (a d20) to set the order of turns.
-- **On your turn** the squares you can still walk to are outlined on the floor. You may move up to your speed, counted in squares as you cross them, and take **one action**: an attack, most special actions, drinking a potion, opening a chest or disarming a trap. Opening a door is free. Press **Enter** to end your turn; it ends by itself when you have nothing left.
+- If you attack first, before a creature has noticed you, you **surprise** it: you act first, and your first attack on it has advantage.
+- **On your turn** you have a **move** (up to your speed; the squares you can still reach are outlined), one **action** and one **bonus action**, as in D&D. The bar at the bottom says what each attack costs: *Attack* (one attack of the Attack action), *Action*, *Bonus* or *Free*. Opening a door is free; drinking a potion, opening a chest or disarming a trap takes your action. Press **Enter** to end your turn; it ends by itself when you have nothing left.
 - **An attack** is a d20 plus the attacker's bonus against the target's armour class (AC). A 20 on the die always hits and rolls the damage dice twice; a 1 always misses. Every roll is shown on screen, the damage floats up from the creature, and each creature in the fight carries a health bar.
+- **Advantage and disadvantage.** With advantage two d20 are rolled and the higher counts; with disadvantage, the lower. You get advantage against a creature that has not seen you, one that is prone (in melee), after Hide or Steady aim, and after a guiding bolt. A shot or a thrown weapon has disadvantage at long range, or with a foe next to you, and against a prone creature. Both at once cancel out.
+- **Opportunity attacks.** Walking out of a creature's reach lets it strike at you once a round. *Disengage* (rogue) and *Shocking grasp* (on the foe it hits) prevent it.
+- **Damage types.** Skeletons take double damage from bludgeoning (the cleric's mace); the wraith takes half from fire, lightning and ordinary weapons; the dragon takes none from fire. Oozes and wraiths cannot be knocked prone.
 - **On their turns** creatures walk towards you, around walls and each other, and strike when they reach you. Some attack from a distance. They do not open doors, so a closed door stops them.
 - If you get far away and out of sight of every foe, you **slip away** and the fight ends. If your health reaches 0 the run ends.
-- If you strike first, before a creature has noticed you, you act first.
 
 ### Goals, keys and traps
 
@@ -320,22 +324,22 @@ The rogue moves 35 ft a turn (7 squares), the others 30 ft (6 squares). Special 
 To place them yourself, the pieces are under **Adventure** in the palette (the locked door is under **Doors**):
 
 - **Start** is where the walk begins; turn it with R to set the way you face. Without one you start at the keep's gate or near the middle of the map.
-- **Exit** ends the run when you reach it and press E. You then see a summary: time, gold, experience, creatures defeated, damage dealt and taken, and traps.
+- **Exit** ends the run when you click it and the hero reaches it. You then see a summary: time, gold, experience, creatures defeated, damage dealt and taken, and traps.
 - **Key** and **Locked door.** Each key opens one locked door. A rogue without a key gets one try at each lock.
 - **Traps.** Stepping on one calls for a saving throw (a d20 plus your hero's bonus against the trap's number).
   - *Spike trap* (under Dressing): 2d6, half on a save. It is in plain view and works every time.
   - *Pressure plate*: 2d8 from darts, none on a save. It looks like one more floor slab until you notice it; then a red mark shows.
   - *Fire rune*: 3d6, half on a save. It glows, and burns out after one use.
-  - **Jump** over a trap, or aim at one you can see and press E to **disarm** it (a failed try sets it off).
+  - The hero walks round a trap you know about. Click one you can see to **disarm** it (a failed try sets it off).
 
 ### What else to expect
 
 - **Doors** swing open and closed. Secret doors look like the wall until you open them.
 - **Chests** hold gold, shown in your purse. One kind of chest is a mimic, and it bites.
 - **Healing.** Drink from a fountain or well to heal fully (not during a fight), or drink a potion for 4d4+4 health.
-- **Climbing.** You can walk up stairs and ramps, and step up ledges up to about a foot and a half high. A jump gains one 2.5 ft level. Anything taller needs stairs.
-- **Falling.** If you walk off a ledge you fall. A hero takes 1d6 for every 10 ft.
-- **The minimap** in the corner shows the floors, walls and loot around you, the exit in violet and the creatures you are fighting in red. Higher ground is lighter and lower ground darker.
+- **Climbing.** The hero walks up stairs and ramps, and steps up one 2.5 ft level. Anything taller needs stairs.
+- **Falling.** The hero climbs down as far as 10 ft without stairs and takes 1d6 for a drop of 10 ft.
+- **Water** is difficult ground: a square of it costs two squares of movement.
 - **In the dark void** you can only walk on squares that have a floor.
 - **The sunken crypt** sample is set up by hand: the crypt is locked, the key is in the barracks and the exit is in the hidden vault.
 
@@ -385,39 +389,24 @@ To place them yourself, the pieces are under **Adventure** in the palette (the l
 | Play | V |
 | All controls | ? |
 
-### Walking
+### Playing
 
 | Action | Input |
 | --- | --- |
-| Move / run | W A S D / Shift |
-| Look | Mouse (click once to start) |
-| Jump | Space |
-| Open, loot, drink, take, attack, disarm | E or click |
-| Special action | R |
-| End your turn | Enter or T |
-| Torch | F |
+| Walk, open, loot, drink, take, disarm | Click a square or the thing |
+| Attack | Click a creature |
+| Choose an attack or feature | 1–9 |
+| End your turn | Enter or Space |
+| Move the view | As in the editor |
 | Peaceful mode | P |
 | Back to the editor | Esc |
-
-### Gamepad (walking)
-
-| Action | Input |
-| --- | --- |
-| Move / look | Left stick / right stick |
-| Run | Left trigger, or press the left stick |
-| Jump | A |
-| Open, loot, attack | X, or right trigger |
-| Special action | Y |
-| End your turn | B |
-| Torch | Left bumper |
-| Back to the editor | Start |
 
 ### Touch screens
 
 - With **Move** selected, one finger slides the view.
 - With a building tool, tap or drag to build.
 - Two fingers turn and zoom with any tool.
-- In play, put your left thumb anywhere on the lower left of the screen: a stick appears under it. Push up to walk forward, down to step back, and sideways to turn. Drag anywhere else on the view to look around, and tap to open, take or attack what is in front of you. **Act**, **Jump**, **End turn** and your special action sit at the right; the ✕ at the top left pauses the game. Both thumbs work at once.
+- In play, tap a square to walk, a creature to attack it, or a door or chest to use it. One finger slides the view and two fingers turn and zoom it, as in the editor. The attacks and *End turn* sit at the bottom; the ✕ at the top left pauses the game.
 
 ---
 
@@ -428,7 +417,7 @@ To place them yourself, the pieces are under **Adventure** in the palette (the l
 - **A piece will not go where I want.** Read the reason in the bottom bar: there may already be a piece of the same kind there, or the square may be water, lava or a pit.
 - **I cannot see inside my rooms.** Press C to cut the walls down, or T for a top-down view.
 - **My map is gone.** Autosave is kept per browser. A different browser, a private window or cleared browsing data starts empty. Import an exported copy to get it back.
-- **The mouse does not look around in walk mode.** Click once on the view; the browser needs a click before it lets the game use the mouse. Press Esc to get the pointer back.
+- **I cannot see my hero.** Press C to cut the walls lower, or drag the view; it follows the hero while it walks.
 - **The Windows app shows a SmartScreen warning.** Windows warns about apps that are not code-signed. Choose **More info → Run anyway**. The app keeps its own autosave, apart from your browser; use Export and Import to move maps between them.
 
 ---

@@ -108,7 +108,6 @@ let playing = false;
 let cutIndex = 0;
 let gridOn = true;
 let mode = 'edit';
-let editorCam = null;
 
 const H = { // UI handlers, the rest filled below
   hasAutosave: () => { try { return !!localStorage.getItem(SAVE_KEY); } catch { return false; } },
@@ -162,7 +161,25 @@ function gameFx(kind, o) {
     case 'miss': floatText(o.at, 'miss', 'miss'); break;
     case 'death': fx.burst(V(o.at), 0x9a8f80, { size: 2.6, life: 0.5, glow: 1.2 }); fx.sparks(V(o.at), 0xcfc4b0, 14, { spread: 6 }); break;
     case 'gold': fx.sparks(V(o.at), 0xffd27a, 16, { spread: 3, up: 6, life: 0.9 }); break;
-    case 'heal': ui.flash('heal'); break;
+    case 'heal': ui.flash('heal'); fx.sparks(V(o.at), 0x8fe0a0, 12, { spread: 2.5, up: 5, life: 0.8 }); floatText(o.at, o.text, 'heal'); break;
+    case 'hurt': floatText(o.at, o.text, 'hurt'); break;
+    case 'zap': fx.burst(V(o.at), 0x9ad8ff, { size: 1.3, life: 0.25 }); fx.sparks(V(o.at), 0xbfe6ff, 14, { spread: 4 }); break;
+    case 'flame': {
+      const at = V(o.at);
+      for (let k = 0; k < 5; k++) fx.bolt(at.clone().add(new THREE.Vector3(0, 9 + k, 0)), at.clone(), 0xffe08a, { speed: 40, size: 0.3, delay: k * 0.05 });
+      fx.sparks(at, 0xffe08a, 16, { spread: 3, up: 8, life: 0.8 });
+      break;
+    }
+    case 'fireball': {
+      const to = V(o.to);
+      fx.bolt(V(o.from), to, 0xff8a2a, { speed: 55, size: 0.45, then: () => {
+        fx.burst(to, 0xff6a1a, { size: o.radius * 0.55, life: 0.6, glow: 3 });
+        fx.burst(to, 0xffd08a, { size: o.radius * 0.3, life: 0.35, glow: 3 });
+        fx.sparks(to, 0xff9a3a, 30, { spread: o.radius * 1.4, up: 9, life: 1.0, size: 0.14 });
+      } });
+      break;
+    }
+    case 'turn': fx.burst(V(o.at), 0xffe8a0, { size: o.radius * 0.35, life: 0.7, glow: 2 }); fx.sparks(V(o.at), 0xfff0c0, 24, { spread: o.radius, up: 4, life: 0.9 }); break;
     case 'trap':
       if (o.t === 'plate') { for (let k = 0; k < 6; k++) { const s = k % 2 ? 1 : -1, y = 1.2 + Math.random() * 3.2, z = (Math.random() - 0.5) * 2; fx.bolt(V(o.at).add(new THREE.Vector3(s * 1.5, y, z)), V(o.at).add(new THREE.Vector3(-s * 1.5, y, z)), 0xd8dce4, { speed: 70, size: 0.06, delay: k * 0.03 }); } }
       else if (o.t === 'fireRune') { fx.burst(V(o.at).add(new THREE.Vector3(0, 1.4, 0)), 0xff7a2a, { size: 3.4, life: 0.55 }); fx.sparks(V(o.at), 0xff9a3a, 24, { spread: 4, up: 10, life: 0.9, size: 0.12 }); }
@@ -206,11 +223,10 @@ function clearOverlays() {
   ui.foeBars(0);
 }
 const walker = new Walker({
-  camera, dom: canvas, state, world, env, game,
-  onPrompt: (t, kind, sub) => ui.setPrompt(t, kind, sub),
+  camera, dom: canvas, state, world, env, game, editor,
+  onPrompt: (t, kind, sub, x, y) => ui.setPrompt(t, kind, sub, x, y),
   onToast: (m, k) => ui.toast(m, k),
   onExit: (run) => exitWalk(run),
-  onTorch: (on) => ui.setTorch(on),
   onSound: (kind, arg) => audio[kind]?.(arg),
 });
 const audio = new Ambience();
@@ -305,6 +321,7 @@ Object.assign(H, {
     ui.setCut(CUTS[cutIndex].label);
   },
   cycleCut: () => {
+    autoCut = null; // the player chose a cut; keep it after the game too
     cutIndex = (cutIndex + 1) % CUTS.length;
     world.setCut(CUTS[cutIndex].h);
     ui.setCut(CUTS[cutIndex].label);
@@ -315,11 +332,8 @@ Object.assign(H, {
   undo: () => { if (state.undo()) ui.toast('Undone.'); },
   redo: () => { if (state.redo()) ui.toast('Redone.'); },
   walk: () => beginWalk(),
-  // touch controls in walk mode
-  walkStick: (x, y) => walker.setStick(x, y),
-  walkAct: () => walker.act(),
-  walkJump: () => walker.jump(),
-  walkSpecial: () => walker.special(),
+  // the attack bar in the game
+  walkChoose: (id) => walker.choose(id),
   walkEndTurn: () => walker.endTurn(),
   walkExit: () => walker.exit(),
   select: (id) => selectItem(id),
@@ -488,61 +502,53 @@ function endRun(s) {
   walker.exit();
   ui.showSummary(s, { again: () => enterWalk(s.classId), back: () => {} });
 }
-// classId starts a new walk as that hero (null: just looking around); `run` resumes a paused one
+// classId starts a new game as that hero (null: just looking around); `run` resumes a paused one.
+// The game is played in the editor's own view: the camera, the cut and the light stay as they are.
+let followT = 0; // seconds the view keeps gliding towards the hero
+let closeIn = false; // and comes in close enough to see the hero, at the start of a game
+let autoCut = null; // the wall cut from before a game that cut full walls down, to put back after it
 function enterWalk(classId = null, run = null) {
   if (mode === 'walk') return;
   mode = 'walk';
-  looks.setMode('walk');
-  editorCam = { pos: camera.position.clone(), target: editor.controls.target.clone() };
-  editor.setEnabled(false);
-  if (cutIndex !== 0) world.setCut(CUTS[0].h);
+  editor.setPlay(true);
   world.setWalkMode(true);
-  env.setWorkLight(0);
   ui.walkMode(true);
   applyViewOffset();
-  auto.reset(); // a first-person view costs differently; learn again from the current step
+  followT = 1.8;
+  closeIn = true;
+  // full-height walls would hide the figures standing behind them: play with them cut to 5 ft
+  if (cutIndex === 0) { autoCut = CUTS[0].label; H.setWalls('5 ft'); }
   if (run) {
     paused = null;
     ui.setPaused(null);
     walker.resume(run);
-    ui.toast('The game goes on. Esc pauses it again.');
+    ui.toast(ui.isTouch() ? 'The game goes on. ✕ pauses it again.' : 'The game goes on. Esc pauses it again.');
     return;
   }
   dropPaused();
   ui.clearGame();
   walker.enter(classId);
   const hasExit = state.data.objects.some((o) => byId[o.t].exit);
-  if (ui.isTouch()) {
-    // on a touch screen, say once how to move; afterwards only the goal
-    let told = false;
-    try { told = localStorage.getItem('dungeon-forge:touch-tip') === '1'; localStorage.setItem('dungeon-forge:touch-tip', '1'); } catch { /* say it each time */ }
-    if (!told) ui.toast('Left thumb: walk, and push sideways to turn. Drag anywhere else to look around. Tap to act.', '', 7000);
-    ui.toast(classId ? (hasExit ? 'Find the exit. ✕ pauses the game.' : 'This map has no exit piece. ✕ pauses the game.') : 'Drag to look around. ✕ returns to the editor.');
-  } else ui.toast(classId ? (hasExit ? 'Find the exit. Esc pauses the game.' : 'This map has no exit piece. Esc pauses the game.') : 'Click to look around. Press Esc to return to the editor.');
+  const how = ui.isTouch() ? 'Tap a square to walk, a creature to attack. ✕ pauses.' : 'Click a square to walk, a creature to attack. Esc pauses.';
+  ui.toast(classId ? `${hasExit ? 'Find the exit.' : 'This map has no exit piece.'} ${how}` : `${how.replace(' a creature to attack.', '')}`, '', 6000);
 }
-// `run` is a walk that is still going (see Walker.exit): keep it so it can be resumed
+// `run` is a game that is still going (see Walker.exit): keep it so it can be resumed
 function exitWalk(run = null) {
   if (mode !== 'walk') return;
   mode = 'edit';
-  looks.setMode('edit');
   paused = run;
   pauseWarned = false;
   clearOverlays();
   ui.setPaused(run ? game.summary() : null);
   if (run) ui.toast('Game paused. Press Resume to carry on. Changing the map resets it.');
   world.setWalkMode(false);
-  if (cutIndex !== 0) world.setCut(CUTS[cutIndex].h);
-  env.setWorkLight(0.8);
   ui.walkMode(false);
-  editor.setEnabled(true);
-  camera.fov = 50;
-  camera.near = 0.5;
+  editor.setPlay(false);
+  if (autoCut) { H.setWalls(autoCut); autoCut = null; }
   applyViewOffset();
   camera.updateProjectionMatrix();
-  if (editorCam) { camera.position.copy(editorCam.pos); editor.controls.target.copy(editorCam.target); camera.up.set(0, 1, 0); camera.lookAt(editorCam.target); }
   editor.controls.update();
   world.needsShadow = true;
-  auto.reset();
 }
 
 // ---------- files ----------
@@ -763,7 +769,14 @@ window.addEventListener('beforeunload', autosave);
 // ---------- keyboard ----------
 window.addEventListener('keydown', (e) => {
   if (e.target.closest && e.target.closest('input, select, textarea')) return;
-  if (mode === 'walk') return;
+  if (mode === 'walk') {
+    // the view keys work while playing; walk.js has the game's own keys
+    if (e.ctrlKey || e.metaKey || ui.modalOpen()) return;
+    if (e.code === 'KeyC') H.cycleCut();
+    else if (e.code === 'KeyG') H.toggleGrid();
+    else if (e.code === 'KeyT') toggleTopView();
+    return;
+  }
   const ctrl = e.ctrlKey || e.metaKey;
   if (ctrl && e.code === 'KeyZ') { e.preventDefault(); e.shiftKey ? H.redo() : H.undo(); return; }
   if (ctrl && e.code === 'KeyY') { e.preventDefault(); H.redo(); return; }
@@ -799,97 +812,6 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// ---------- walk-mode minimap ----------
-function drawMinimap() {
-  const c = ui.minimap;
-  const g = c.getContext('2d');
-  const W = c.width, R = W / 2;
-  const scale = 2.6; // px per foot
-  const px = camera.position.x, pz = camera.position.z;
-  g.clearRect(0, 0, W, W);
-  g.save();
-  g.beginPath(); g.arc(R, R, R - 1, 0, Math.PI * 2); g.clip();
-  g.translate(R, R);
-  g.rotate(walker.yaw);
-  g.translate(-px * scale, -pz * scale);
-  const d = state.data;
-  const sq = CELL * scale;
-  const toX = (i) => (i - GRID_W / 2) * CELL * scale, toZ = (j) => (j - GRID_D / 2) * CELL * scale;
-  const reach = R / scale / CELL + 2;
-  const [ci, cj] = worldToCell(px, pz);
-  // bare raised or sunken ground first, then floors; higher squares draw lighter, lower ones darker
-  const shade = (hex, lvl) => {
-    if (!lvl) return hex;
-    const f = 1 + lvl * 0.07, n = parseInt(hex.slice(1), 16);
-    const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.max(0, Math.min(255, Math.round(v * f))));
-    return `rgb(${c[0]},${c[1]},${c[2]})`;
-  };
-  for (const k in d.heights || {}) {
-    if (d.floors[k]) continue;
-    const [i, j] = k.split(',').map(Number);
-    if (Math.abs(i - ci) > reach || Math.abs(j - cj) > reach) continue;
-    g.fillStyle = shade('#5a4c3c', d.heights[k]);
-    g.fillRect(toX(i), toZ(j), sq + 0.5, sq + 0.5);
-  }
-  for (const k in d.floors) {
-    const [i, j] = k.split(',').map(Number);
-    if (Math.abs(i - ci) > reach || Math.abs(j - cj) > reach) continue;
-    const t = d.floors[k];
-    g.fillStyle = shade(t === 'water' ? '#2e5a66' : t === 'lava' ? '#a8401a' : t === 'pit' ? '#050505' : '#4a4540', d.heights?.[k] || 0);
-    g.fillRect(toX(i), toZ(j), sq + 0.5, sq + 0.5);
-  }
-  // a thin dark line where the ground steps up or down
-  g.strokeStyle = 'rgba(0,0,0,0.55)';
-  g.lineWidth = 1.5;
-  g.beginPath();
-  for (const k in d.heights || {}) {
-    const [i, j] = k.split(',').map(Number);
-    if (Math.abs(i - ci) > reach || Math.abs(j - cj) > reach) continue;
-    const L = d.heights[k], lv = (a, b) => d.heights[`${a},${b}`] || 0;
-    if (lv(i, j - 1) !== L) { g.moveTo(toX(i), toZ(j)); g.lineTo(toX(i + 1), toZ(j)); }
-    if (!lv(i, j + 1)) { g.moveTo(toX(i), toZ(j + 1)); g.lineTo(toX(i + 1), toZ(j + 1)); }
-    if (lv(i - 1, j) !== L) { g.moveTo(toX(i), toZ(j)); g.lineTo(toX(i), toZ(j + 1)); }
-    if (!lv(i + 1, j)) { g.moveTo(toX(i + 1), toZ(j)); g.lineTo(toX(i + 1), toZ(j + 1)); }
-  }
-  g.stroke();
-  for (const o of d.objects) {
-    if (Math.abs(o.i - ci) > reach || Math.abs(o.j - cj) > reach) continue;
-    const it = byId[o.t];
-    if (it.exit) { g.fillStyle = '#a98cff'; g.beginPath(); g.arc(toX(o.i) + sq / 2, toZ(o.j) + sq / 2, sq * 0.38, 0, Math.PI * 2); g.fill(); continue; }
-    if (it.layer !== 'ground' || it.cat === 'creature') continue; // creatures are drawn where they stand now, below
-    g.fillStyle = it.cat === 'loot' ? (walker.world.openChests.has(o.id) ? '#6a5a3a' : '#e2c07a') : it.light ? '#ff9a4a' : '#7a7266';
-    const [w, dd] = o.r % 2 ? [it.size[1], it.size[0]] : it.size;
-    g.fillRect(toX(o.i) + 2, toZ(o.j) + 2, w * sq - 4, dd * sq - 4);
-  }
-  // creatures in the fight, where they stand now
-  g.fillStyle = '#ef6a5a';
-  for (const m of game.mons.values()) {
-    if (m.dead || !m.active || Math.abs(m.i - ci) > reach || Math.abs(m.j - cj) > reach) continue;
-    g.beginPath(); g.arc(toX(m.i) + (m.w * sq) / 2, toZ(m.j) + (m.d * sq) / 2, m.w * sq * 0.36, 0, Math.PI * 2); g.fill();
-  }
-  g.lineCap = 'round';
-  for (const k in d.edges) {
-    const [o, si, sj] = k.split(':');
-    const i = +si, j = +sj;
-    if (Math.abs(i - ci) > reach || Math.abs(j - cj) > reach) continue;
-    const ent = d.edges[k];
-    const ak = ent.t === 'cover' ? ent.a : k;
-    const it = byId[d.edges[ak]?.t];
-    if (!it) continue;
-    const open = it.door && world.isDoorOpen(ak);
-    g.strokeStyle = it.door ? (open ? '#5aa197' : '#c9a35a') : it.blocks ? '#e7dfcc' : '#8a8478';
-    g.lineWidth = it.door ? 3 : 2.5;
-    g.beginPath();
-    if (o === 'h') { g.moveTo(toX(i), toZ(j)); g.lineTo(toX(i + 1), toZ(j)); }
-    else { g.moveTo(toX(i), toZ(j)); g.lineTo(toX(i), toZ(j + 1)); }
-    g.stroke();
-  }
-  g.restore();
-  // player arrow (map rotates, so it always points up)
-  g.fillStyle = '#e2c07a';
-  g.beginPath(); g.moveTo(R, R - 8); g.lineTo(R + 6, R + 6); g.lineTo(R, R + 3); g.lineTo(R - 6, R + 6); g.closePath(); g.fill();
-}
-
 // ---------- resize ----------
 function applyViewOffset() {
   // keep the scene centred in the space right of the palette while editing
@@ -922,7 +844,6 @@ let startedAt = 0;
 const focus = new THREE.Vector3();
 let elapsed = 0;
 let statsTimer = 0;
-let mapTimer = 0;
 const perf = { ms: 0, frames: 0 };
 let loopFailures = 0;
 const _camDir = new THREE.Vector3();
@@ -953,7 +874,15 @@ function step() {
     const t = (state.data.time + dt * (24 / 120)) % 24; // a day every two minutes
     state.setSetting('time', t);
   }
-  if (mode === 'edit') {
+  {
+    if (mode === 'walk') {
+      walker.update(dt);
+      // the view glides along with the hero while it walks
+      if (walker.busy()) followT = Math.max(followT, 0.6);
+      if (followT > 0) { followT -= dt; editor.follow(walker.pos, dt, 3.5, closeIn ? 75 : 0); if (followT <= 0) closeIn = false; }
+      fx.update(dt);
+      updateOverlays(dt);
+    }
     editor.update(dt);
     focus.copy(editor.controls.target);
     // Depth precision falls with the square of the distance and rises with the near plane. Seen
@@ -963,13 +892,6 @@ function step() {
     if (Math.abs(near - camera.near) > camera.near * 0.05) { camera.near = near; camera.updateProjectionMatrix(); }
     const dir = camera.getWorldDirection(_camDir);
     ui.setCompass(Math.atan2(dir.x, -dir.z) * -1);
-  } else {
-    walker.update(dt);
-    focus.copy(camera.position);
-    fx.update(dt);
-    updateOverlays(dt);
-    mapTimer -= dt;
-    if (mapTimer <= 0) { mapTimer = 0.1; drawMinimap(); }
   }
   world.update(dt, elapsed);
   if (world.lightsMoved) { world.lightsMoved = false; pool.invalidate(); } // a creature's glow walked, or a light went out
@@ -977,10 +899,10 @@ function step() {
   const night = env.nightFactor ?? 0;
   bloom.threshold = 1.0 + (1 - night) * 4.5;
   bloom.strength = 0.25 + night * 0.45;
-  env.update(dt, elapsed, mode === 'walk' ? camera.position : focus);
+  env.update(dt, elapsed, focus);
   env.placeSun(ORIGIN);
   pool.update(world.lights, focus, dt, elapsed); // flags the shadow maps of lights that moved
-  updateAmbience(mode === 'walk' ? camera.position : focus);
+  updateAmbience(mode === 'walk' ? walker.pos : focus);
   if (world.needsShadow) {
     markShadows();
     world.needsShadow = false;
@@ -1011,7 +933,7 @@ function updateAmbience(listener) {
   const roofed = !!state.floorAt(ci, cj) && mode === 'walk';
   let nearest = Infinity;
   for (const s of world.lights) if (s.flicker >= 0.3) nearest = Math.min(nearest, s.pos.distanceTo(listener));
-  const zoom = mode === 'walk' ? 1 : Math.max(0.15, 1 - (camera.position.distanceTo(editor.controls.target) - 30) / 200);
+  const zoom = Math.max(0.15, 1 - (camera.position.distanceTo(editor.controls.target) - 30) / 200);
   const night = env.nightFactor ?? 0;
   audio.set({
     wind: (WIND[L] ?? 0.4) * (roofed ? 0.2 : 1),

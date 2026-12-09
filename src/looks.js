@@ -19,7 +19,7 @@ export const LOOKS = [
   ['blueprint', 'Blueprint'],
 ];
 const NEEDS_DEPTH = new Set(['ink', 'oldmap', 'blueprint']);
-const EDITOR_ONLY = new Set(['tilt']); // blurring the top and bottom of a first-person view only gets in the way
+const EDITOR_ONLY = new Set(['tilt']); // looks that only suit the editor (the game is played in the same view, so none do today)
 
 const COMMON = /* glsl */ `
 uniform sampler2D tDiffuse, tDepth;

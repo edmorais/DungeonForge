@@ -161,17 +161,17 @@ select.styled:hover { border-color: var(--line); }
 /* ---------- walk HUD ---------- */
 .walkhud { position: absolute; inset: 0; pointer-events: none !important; display: none; }
 .walkhud.on { display: block; }
-.cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgba(231,223,204,.8); box-shadow: 0 0 0 2px rgba(0,0,0,.35); }
-.prompt { position: absolute; left: 50%; top: calc(50% + 28px); transform: translateX(-50%); font-size: 16px; padding: 6px 12px; border-radius: var(--r-sm); background: rgba(22,27,36,.78); border: 1px solid var(--line); white-space: nowrap; display: none; }
-.prompt .key { display: inline-block; min-width: 22px; padding: 0 5px; margin-right: 8px; border: 1px solid var(--brass); color: var(--brass-hi); border-radius: 3px; text-align: center; font-weight: 700; }
+.prompt { position: absolute; left: 0; top: 0; font-size: 14px; padding: 6px 11px 7px; border-radius: var(--r-sm); background: rgba(22,27,36,.88); border: 1px solid var(--line); white-space: nowrap; display: none; box-shadow: 0 4px 14px rgba(0,0,0,.4); will-change: transform; }
+.prompt b { font-weight: 600; color: var(--vellum); }
+.prompt.creature b { color: #f2a497; }
+.prompt.door b, .prompt.heal b { color: #9ad0c6; }
+.prompt.chest b, .prompt.key b, .prompt.potion b, .prompt.exit b { color: var(--brass-hi); }
 .purse { position: absolute; top: 16px; right: 18px; font-family: var(--display); font-size: 22px; color: var(--brass-hi); text-shadow: 0 2px 8px rgba(0,0,0,.7); }
-.walkhelp { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); font-size: 13.5px; color: var(--vellum); background: rgba(22,27,36,.7); padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line-soft); white-space: nowrap; }
+.walkhelp { font-size: 13.5px; color: var(--vellum); background: rgba(22,27,36,.7); padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line-soft); white-space: nowrap; }
 .walkname { position: absolute; top: 16px; left: 18px; font-family: var(--display); font-size: 22px; color: var(--vellum); text-shadow: 0 2px 8px rgba(0,0,0,.8); }
 .walk-mode .topbar, .walk-mode .palette, .walk-mode .status, .walk-mode .compass { display: none; }
 .walk-mode .toasts { top: 112px; } /* below the turn banner */
-.prompt small { display: block; margin: 2px 0 0 38px; font-size: 13px; color: var(--muted); }
-.cross.key, .cross.exit { background: var(--brass-hi); width: 9px; height: 9px; margin: -4.5px; }
-.cross.trap { background: #ef6a5a; width: 9px; height: 9px; margin: -4.5px; }
+.prompt small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted); }
 
 /* the game in walk mode: hero, turns, dice, log */
 .heroline { position: absolute; top: 74px; right: 18px; font-size: 13.5px; color: var(--vellum); text-shadow: 0 1px 4px rgba(0,0,0,.8); }
@@ -183,11 +183,11 @@ select.styled:hover { border-color: var(--line); }
 .banner .order { display: flex; gap: 5px; justify-content: center; flex-wrap: wrap; margin-top: 6px; max-width: 420px; }
 .banner .order i { font-style: normal; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line-soft); color: var(--muted); }
 .banner .order i.on { border-color: var(--brass); color: var(--brass-hi); }
-.turnbar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 16px; align-items: center; font-size: 14px; color: var(--vellum); background: rgba(22,27,36,.82); padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
+.turnbar { display: flex; gap: 16px; align-items: center; font-size: 14px; color: var(--vellum); background: rgba(22,27,36,.82); padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
 .turnbar .spent { color: var(--faint); }
 .turnbar kbd { font: inherit; font-size: 12px; padding: 0 5px; margin-right: 6px; border: 1px solid var(--brass); color: var(--brass-hi); border-radius: 3px; }
 .walkhud.fighting .walkhelp { display: none; }
-.dice { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); display: none; gap: 14px; align-items: center; padding: 10px 16px 10px 12px; border-radius: var(--r-md); background: rgba(22,27,36,.9); border: 1px solid var(--line); box-shadow: var(--shadow); max-width: min(560px, calc(100% - 24px)); }
+.dice { position: absolute; left: 50%; bottom: 132px; transform: translateX(-50%); display: none; gap: 14px; align-items: center; padding: 10px 16px 10px 12px; border-radius: var(--r-md); background: rgba(22,27,36,.9); border: 1px solid var(--line); box-shadow: var(--shadow); max-width: min(560px, calc(100% - 24px)); }
 .dice.on { display: flex; }
 .dice.good { border-color: var(--verdigris); }
 .dice.bad { border-color: var(--oxblood); }
@@ -202,7 +202,7 @@ select.styled:hover { border-color: var(--line); }
 .dice.good .dice-text em { color: var(--verdigris); }
 .dice.bad .dice-text em { color: #f2a497; }
 .dice-text .dmg { color: var(--brass-hi); }
-.gamelog { position: absolute; left: 18px; bottom: 18px; width: min(330px, 40%); display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.3; color: var(--muted); text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+.gamelog { position: absolute; left: 18px; bottom: 132px; width: min(330px, 40%); display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 1.3; color: var(--muted); text-shadow: 0 1px 4px rgba(0,0,0,.9); }
 .gamelog div:last-child { color: var(--vellum); }
 .gamelog .good:last-child { color: #9ad0c6; }
 .gamelog .bad:last-child { color: #f2a497; }
@@ -231,18 +231,6 @@ select.styled:hover { border-color: var(--line); }
 @media (max-width: 900px) { .starts.heroes { grid-template-columns: 1fr 1fr; } }
 
 /* touch controls: shown once the screen is touched */
-.touch { display: none; }
-.touch-on .walkhud .touch { display: block; }
-.touch-on .walkhelp, .touch-on .turnbar kbd { display: none; }
-.touch-on .gamelog { bottom: 176px; }
-.touch-on .dice { bottom: 190px; }
-.stick { position: absolute; left: 22px; bottom: 22px; width: 132px; height: 132px; border-radius: 50%; background: rgba(22,27,36,.5); border: 1px solid var(--line); pointer-events: auto !important; touch-action: none; }
-.stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: rgba(201,163,90,.55); border: 1px solid var(--brass); }
-.tbtns { position: absolute; right: 14px; bottom: 150px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 190px; }
-.tbtn { pointer-events: auto !important; touch-action: none; min-height: 48px; padding: 6px 8px; border-radius: var(--r-md); border: 1px solid var(--line); background: rgba(22,27,36,.72); color: var(--vellum); font: inherit; font-size: 14px; }
-.tbtn.act { border-color: var(--brass); color: var(--brass-hi); }
-.tbtn.leave { position: absolute; left: 14px; top: 52px; min-height: 40px; width: 40px; padding: 0; }
-@media (min-width: 761px) { .tbtns { bottom: 214px; } }
 @media (prefers-reduced-motion: reduce) { .die.rolling { animation: none; } }
 
 /* ---------- modal ---------- */
@@ -315,8 +303,6 @@ select.styled:hover { border-color: var(--line); }
 .io-img { width: 100%; border-radius: var(--r-sm); border: 1px solid var(--line-soft); display: block; }
 .io-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; justify-content: flex-end; }
 [hidden] { display: none !important; }
-.minimap { position: absolute; right: 18px; bottom: 18px; width: 180px; height: 180px; border-radius: 50%; border: 1px solid var(--line); background: rgba(22,27,36,.72); box-shadow: var(--shadow); }
-@media (max-width: 760px) { .minimap { width: 120px; height: 120px; } }
 .problem { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); z-index: 40; display: flex; gap: 12px; align-items: center; max-width: min(640px, calc(100% - 32px)); padding: 12px 14px; background: var(--panel-solid); border: 1px solid var(--oxblood); border-radius: var(--r-md); box-shadow: var(--shadow); font-size: 14px; }
 .problem b { color: #f2a497; white-space: nowrap; }
 .problem span { flex: 1; color: var(--vellum); }
@@ -336,9 +322,6 @@ select.styled:hover { border-color: var(--line); }
 .hurt.on { animation: hurt .5s ease-out; }
 @keyframes hurt { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .hurt.on { animation: none; } }
-.cross.creature { background: #ef6a5a; width: 10px; height: 10px; margin: -5px; }
-.cross.chest, .cross.potion { background: var(--brass-hi); width: 9px; height: 9px; margin: -4.5px; }
-.cross.door, .cross.heal { background: var(--verdigris); width: 9px; height: 9px; margin: -4.5px; }
 
 /* overall light */
 .lightbox { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--muted); }
@@ -457,10 +440,6 @@ select.styled { background-color: rgba(255, 251, 236, 0.7); }
 @media (max-width: 760px) { .palette { width: auto; } .grid { grid-template-columns: repeat(3, 1fr); } .card img, .card .ph { width: 72px; height: 72px; } .card { min-height: 100px; } }
 
 /* the torch in the play HUD: lit or out */
-.torch-icon { position: absolute; top: 96px; right: 16px; width: 26px; height: 26px; opacity: 0.35; }
-.torch-icon svg { width: 26px; height: 26px; fill: none; stroke: #a39c8c; stroke-width: 1.6; stroke-linejoin: round; }
-.torch-icon.on { opacity: 1; filter: drop-shadow(0 0 6px rgba(255, 170, 70, 0.9)); }
-.torch-icon.on svg { stroke: #ffc070; fill: rgba(255, 170, 70, 0.35); }
 
 /* the list of pieces is open only while the Place tool is active; otherwise the palette is its toolbar and a hint */
 .palette:not(.placing) { bottom: auto; grid-template-rows: auto auto; }
@@ -592,9 +571,47 @@ select.styled { background-color: rgba(255, 251, 236, 0.7); }
    The lower left of the screen is the stick zone: the stick appears where the thumb lands (walk
    forward and back, push sideways to turn) and rests faintly in the corner otherwise. A finger
    anywhere else on the view looks around; a quick tap acts. */
-.stick-zone { position: absolute; left: 0; bottom: 0; width: 45%; height: 68%; pointer-events: auto !important; touch-action: none; }
-.stick-zone .stick { left: calc(22px + 66px + env(safe-area-inset-left, 0px)); top: calc(100% - 22px - 66px - env(safe-area-inset-bottom, 0px)); bottom: auto; transform: translate(-50%, -50%); opacity: 0.55; pointer-events: none !important; transition: opacity 0.15s; }
-.stick-zone .stick.on { opacity: 1; transition: none; }
-.stick-zone .stick i { transition: transform 0.12s; }
-.stick-zone .stick.on i { transition: none; }
-.touch-on .tbtns { right: calc(14px + env(safe-area-inset-right, 0px)); }
+
+/* ---------- the game's attack bar (inside .walkhud, light on dark) ---------- */
+.playbar { position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 16px); }
+.turnbar[hidden], .attacks[hidden] { display: none; }
+.attacks { display: flex; gap: 6px; padding: 6px; border-radius: var(--r-md); background: rgba(22,27,36,.86); border: 1px solid var(--line); box-shadow: var(--shadow); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.attacks .atk { pointer-events: auto !important; flex: 0 0 auto; display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 7px; align-items: center; text-align: left; min-width: 104px; padding: 5px 10px 6px 8px; border-radius: var(--r-sm); border: 1px solid var(--line-soft); background: rgba(255,255,255,.04); color: var(--vellum); font: inherit; font-size: 13.5px; cursor: pointer; white-space: nowrap; }
+.attacks .atk:hover { border-color: var(--line); background: rgba(255,255,255,.08); }
+.attacks .atk.on { border-color: var(--brass); background: rgba(201,163,90,.16); box-shadow: inset 0 0 0 1px var(--brass); }
+.attacks .atk.off { opacity: .45; }
+.attacks .atk kbd { grid-row: 1 / 3; font: inherit; font-size: 11.5px; min-width: 18px; padding: 1px 4px; text-align: center; border: 1px solid var(--brass); color: var(--brass-hi); border-radius: 3px; }
+.attacks .atk .nm { font-weight: 600; }
+.attacks .atk .cost { grid-column: 2; font-size: 11.5px; color: var(--muted); }
+.attacks .atk .cost.bonus { color: #9ad0c6; }
+.attacks .atk .cost.free { color: var(--brass-hi); }
+.attacks .atk .uses { grid-column: 2; grid-row: 2; justify-self: end; font-size: 11.5px; color: var(--brass-hi); font-variant-numeric: tabular-nums; }
+.attacks .atk.self .nm::after { content: ' ·'; color: var(--muted); }
+.turnbar .endturn { pointer-events: auto !important; font: inherit; font-size: 13.5px; padding: 3px 11px 4px 7px; border-radius: 999px; border: 1px solid var(--brass); background: rgba(201,163,90,.18); color: var(--brass-hi); cursor: pointer; }
+.turnbar .endturn:hover { background: rgba(201,163,90,.3); }
+.walkhud .tbtn.leave { pointer-events: auto !important; position: absolute; left: 14px; top: 52px; width: 40px; height: 40px; padding: 0; border-radius: var(--r-md); border: 1px solid var(--line); background: rgba(22,27,36,.72); color: var(--vellum); font: inherit; font-size: 16px; cursor: pointer; }
+.walkhud .tbtn.leave:hover { border-color: var(--brass); }
+.float.hurt { color: #f2a497; }
+.float.heal { color: #9ad0c6; }
+.starts.heroes .start ul.hero-attacks { margin: 7px 0 0; padding: 0; list-style: none; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.starts.heroes .start ul.hero-attacks li { margin-top: 3px; }
+.starts.heroes .start ul.hero-attacks b { font-family: inherit; font-size: 12.5px; color: var(--vellum); font-weight: 600; }
+.touch-on .walkhelp { display: none; }
+@media (max-width: 760px) {
+  .playbar { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); gap: 6px; }
+  .attacks { flex-wrap: wrap; justify-content: center; padding: 5px; gap: 5px; }
+  .attacks .atk { flex: 0 0 auto; min-width: 0; padding: 4px 9px 5px; font-size: 12.5px; grid-template-columns: auto; }
+  .attacks .atk kbd { display: none; }
+  .attacks .atk .cost, .attacks .atk .uses { grid-column: 1; }
+  .attacks .atk .uses { grid-row: 3; justify-self: start; }
+  .walkname { display: none; }
+  .banner { top: 104px; padding: 5px 12px 6px; }
+  .banner b { font-size: 18px; }
+  .walk-mode .toasts { top: 190px; }
+  .gamelog { display: none; }
+  .walkhelp { display: none; }
+  .turnbar { gap: 10px; font-size: 13px; padding: 6px 12px; }
+  .dice { bottom: auto; top: 186px; }
+}
+
+.touch-on .turnbar kbd { display: none; }

@@ -1,176 +1,88 @@
 import * as THREE from 'three';
-import { CELL, GRID_D, FLOOR_Y, KEEP_I0, KEEP_J0, KEEP_W, KEEP_D, cellX, cellZ, lineX, lineZ, worldToCell, inGrid } from './config.js';
+import { CELL, GRID_W, GRID_D, KEEP_I0, KEEP_J0, KEEP_W, KEEP_D, cellX, cellZ, lineX, lineZ, worldToCell, inGrid } from './config.js';
 import { byId } from './catalog.js';
-import { parseEdge, footprint, edgeCenter } from './state.js';
-import { heldGear } from './models.js';
+import { parseEdge, footprint } from './state.js';
 
-// First-person walk mode: movement, jumping, collision, what the walker is aiming at, and input
-// from keyboard and mouse, a gamepad, or touch. The rules of the game (turns, dice, traps, keys)
-// live in game.js; this file asks it before every step and hands it everything the walker uses.
+// The game's controls. The hero is a figure on the map, seen through the editor's own camera:
+// click (or tap) a square to walk there, a creature to use the chosen attack on it, a door, chest,
+// key or fountain to walk up to it and use it. The camera still pans, turns and zooms as in the
+// editor. The rules (turns, dice, traps, keys) live in game.js; this file finds paths, walks the
+// figure square by square and asks the game before every step.
 
-const R = 0.85; // player radius (ft)
-const STEP = 1.7; // tallest ledge you can step up without stairs (ft)
-const EYE = 5.6;
-const GRAVITY = 64; // ft/s²
-const JUMP = 19; // take-off speed: a jump of about 2.8 ft, enough to gain one 2.5 ft level
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-
-function distPointSeg(px, pz, ax, az, bx, bz) {
-  const dx = bx - ax, dz = bz - az;
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz)));
-  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
-}
+const SPEED = 15; // ft/s, how fast the figure walks across the board
+const CLICK = 6; // px a pointer may move and still count as a click, not a drag of the view
 
 export class Walker {
-  constructor({ camera, dom, state, world, env, game, onPrompt, onToast, onExit, onSound, onTorch }) {
-    Object.assign(this, { camera, dom, state, world, env, game, onPrompt, onToast, onExit, onSound: onSound || (() => {}), onTorch: onTorch || (() => {}) });
+  constructor({ camera, dom, state, world, env, game, editor, onPrompt, onToast, onExit, onSound }) {
+    Object.assign(this, { camera, dom, state, world, env, game, editor, onPrompt, onToast, onExit, onSound: onSound || (() => {}) });
     this.active = false;
-    this.setGear(null);
-    this.yaw = 0;
-    this.pitch = 0;
     this.pos = new THREE.Vector3();
-    this.y = 0; // height of the walker's feet
-    this.vy = 0;
-    this.onGround = true;
-    this.keys = new Set();
-    this.stick = { x: 0, y: 0 }; // on-screen stick (touch)
-    this.pad = { x: 0, y: 0, run: false }; // gamepad left stick
-    this.padWas = [];
-    this.bob = 0;
-    this.target = null;
-    this.dragging = false;
-    this.handLight = new THREE.PointLight(0xffb070, 0, 26, 2);
-    this.handOn = true;
-    camera.parent?.add?.(this.handLight);
+    this.y = 0; // height of the hero's feet
+    this.ci = 0; this.cj = 0;
+    this.path = []; // squares still to walk
+    this.seg = null; // the step being walked: { from: [x, y, z], to: [x, y, z], t, len, cell }
+    this.wait = 0; // a pause in the walk (a creature striking as the hero pulls away)
+    this.then = null; // what to do on arrival
+    this.raycaster = new THREE.Raycaster();
+    this.mouse = new THREE.Vector2();
+    this.hoverAt = null; // last pointer position over the view
+    this.hoverT = 0;
+    this.handLight = new THREE.PointLight(0xffb070, 0, 36, 2);
 
-    // Pointer lock is for mouse look only. On a touch screen it must never be on: an installed
-    // Android app grants it, and then every touch reports (0, 0), so the stick jumps to the corner
-    // and dragging cannot look around. A touch drops any lock without leaving the game.
-    this.touchFirst = matchMedia('(pointer: coarse)').matches;
-    document.addEventListener('pointerlockchange', () => {
-      if (this.unlocking) { this.unlocking = false; this.lockedOnce = false; return; }
-      if (document.pointerLockElement !== this.dom && this.active && this.lockedOnce) this.exit();
-    });
-    const dropLock = () => {
-      this.touchFirst = true;
-      if (document.pointerLockElement) { this.unlocking = true; try { document.exitPointerLock(); } catch { /* already gone */ } }
-    };
-    document.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' || e.pointerType === 'pen') dropLock(); }, { capture: true, passive: true });
-    document.addEventListener('touchstart', dropLock, { capture: true, passive: true });
-    document.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') this.touchFirst = false; }, { capture: true, passive: true });
-    dom.addEventListener('mousemove', (e) => {
-      if (!this.active) return;
-      const locked = document.pointerLockElement === this.dom;
-      if (!locked && !this.dragging) return;
-      // Chrome can report one huge delta right after pointer lock engages
-      if (Math.abs(e.movementX) > 160 || Math.abs(e.movementY) > 160) return;
-      this.look(e.movementX * 0.0022, e.movementY * 0.0022);
-    });
-    dom.addEventListener('mousedown', (e) => {
-      // the mouse events a browser makes up after a touch are not a mouse
-      if (!this.active || this.touchFirst || e.sourceCapabilities?.firesTouchEvents) return;
-      if (document.pointerLockElement !== this.dom) {
-        this.dragging = true;
-        this.requestLock();
-      } else if (e.button === 0) this.act();
-    });
-    window.addEventListener('mouseup', () => { this.dragging = false; });
-    // Touch: a finger on the view (outside the stick zone, see ui.js) drags to look around. It only
-    // starts turning after moving 8 px; one that lifts quickly without moving was a tap, which acts
-    // on what the view is pointing at. The finger is captured, so passing over a button keeps looking.
-    const touches = new Map(); // pointerId -> { x, y, t, moved }
+    const down = new Map(); // pointerId -> { x, y, moved, t }
     dom.addEventListener('pointerdown', (e) => {
-      if (!this.active || e.pointerType !== 'touch') return;
-      this.touching = true;
-      touches.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 });
-      try { dom.setPointerCapture(e.pointerId); } catch { /* still works without */ }
+      if (!this.active) return;
+      down.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0, t: performance.now(), button: e.button, many: down.size > 0 });
+      for (const d of down.values()) if (down.size > 1) d.many = true; // two fingers: a pinch, never a tap
     });
     dom.addEventListener('pointermove', (e) => {
-      const f = touches.get(e.pointerId);
-      if (!this.active || !f) return;
-      const dx = e.clientX - f.x, dy = e.clientY - f.y;
-      f.moved += Math.abs(dx) + Math.abs(dy);
-      f.x = e.clientX; f.y = e.clientY;
-      if (f.moved > 8) this.look(dx * 0.0085, dy * 0.0065);
+      if (!this.active) return;
+      const d = down.get(e.pointerId);
+      if (d) d.moved = Math.max(d.moved, Math.hypot(e.clientX - d.x, e.clientY - d.y));
+      if (e.pointerType === 'mouse') { this.hoverAt = { x: e.clientX, y: e.clientY }; this.hoverT = 0; }
     });
-    const touchEnd = (e) => {
-      const f = touches.get(e.pointerId);
-      if (!f) return;
-      touches.delete(e.pointerId);
-      if (e.type === 'pointerup' && this.active && f.moved < 14 && performance.now() - f.t < 450) this.act();
+    const up = (e) => {
+      const d = down.get(e.pointerId);
+      down.delete(e.pointerId);
+      if (!this.active || !d || e.type !== 'pointerup') return;
+      if (d.button !== 0 || d.many || d.moved > CLICK || performance.now() - d.t > 600) return;
+      this.click(e.clientX, e.clientY);
     };
-    dom.addEventListener('pointerup', touchEnd);
-    dom.addEventListener('pointercancel', touchEnd);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    dom.addEventListener('pointerleave', () => { this.hoverAt = null; this.hoverT = 0; });
     window.addEventListener('keydown', (e) => {
       if (!this.active) return;
       if (e.target.closest && e.target.closest('input, select, textarea')) return;
-      this.keys.add(e.code);
+      if (/^Digit[1-9]$/.test(e.code) || /^Numpad[1-9]$/.test(e.code)) {
+        const n = Number(e.code.slice(-1)) - 1;
+        const a = this.game.cls?.attacks[n];
+        if (a) { e.preventDefault(); this.choose(a.id); }
+        return;
+      }
       switch (e.code) {
-        case 'KeyE': e.preventDefault(); this.act(); break;
-        case 'Space': e.preventDefault(); this.jump(); break;
-        case 'KeyR': this.special(); break;
-        case 'Enter': case 'KeyT': e.preventDefault(); this.endTurn(); break;
-        case 'KeyF': this.toggleTorch(); break;
+        case 'Enter': case 'NumpadEnter': case 'Space': e.preventDefault(); this.endTurn(); break;
         case 'KeyP': this.game.togglePeaceful(); break;
         case 'Escape': this.exit(); break;
         default:
       }
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
   }
 
   // ---------- what every kind of input ends up calling ----------
-  look(dx, dy) {
-    this.yaw -= dx;
-    this.pitch = clamp(this.pitch - dy, -1.45, 1.45);
-  }
-  setStick(x, y) { this.stick.x = x; this.stick.y = y; }
-  act() { if (this.active) this.interact(); }
-  jump() { if (this.active) this.wantJump = true; }
-  special() { if (this.active) this.game.special(this.target && this.target.kind === 'creature' ? this.target.mon : null); }
-  endTurn() { if (this.active) this.game.endTurn(); }
-  toggleTorch() {
-    this.handOn = !this.handOn;
-    this.onToast(this.handOn ? 'Torch lit.' : 'Torch doused.');
-    this.onTorch(this.handOn);
-  }
-
-  // what the walker holds: a torch, and the weapon of the hero's class (none when just looking)
-  setGear(kind) {
-    if (this.gear) {
-      this.camera.remove(this.gear);
-      this.gear.traverse((o) => { if (o.isMesh) o.material.dispose(); });
-    }
-    this.gear = heldGear(kind);
-    this.gear.visible = this.active;
-    this.camera.add(this.gear);
-    this.gearTorch = this.gear.getObjectByName('torch');
-    this.gearSword = this.gear.getObjectByName('sword');
-    this.swordRest = this.gearSword.rotation.clone();
-    this.swordPos = this.gearSword.position.clone();
-    this.gearCasts = !!this.gearSword.userData.cast;
-  }
-
-  requestLock() {
-    if (this.touchFirst) return; // touch screens look by dragging, never with a locked pointer
-    try {
-      const p = this.dom.requestPointerLock?.();
-      if (p && p.catch) p.then(() => { this.lockedOnce = true; }).catch(() => {});
-      else this.lockedOnce = true;
-    } catch { /* drag-look fallback */ }
-  }
+  choose(id) { if (this.active && !this.busy()) { this.game.choose(id); this.hoverT = 0; } }
+  endTurn() { if (this.active && !this.busy()) this.game.endTurn(); }
+  busy() { return !!this.seg || this.path.length > 0 || this.wait > 0; }
+  // stop the walk at the next square (a fight began, a trap was seen, the turn ended)
+  halt() { this.path = []; this.then = null; }
 
   spawnPoint() {
     const d = this.state.data;
     // on the map's Start piece, facing the way it points
     const start = d.objects.find((o) => byId[o.t].start);
-    if (start) return { x: cellX(start.i), z: cellZ(start.j), yaw: start.r * (Math.PI / 2) };
+    if (start) return { i: start.i, j: start.j, yaw: start.r * (Math.PI / 2) + Math.PI };
     // in front of the keep's entrance if present
-    if (this.state.hasKeep()) {
-      const i = KEEP_I0 + KEEP_W / 2, j = KEEP_J0 + KEEP_D;
-      const sp = { x: cellX(i) - 1.5, z: lineZ(j) + 9, yaw: 0 };
-      if (!this.collides(sp.x, sp.z)) return sp;
-    }
+    if (this.state.hasKeep()) return { i: KEEP_I0 + Math.floor(KEEP_W / 2) - 1, j: KEEP_J0 + KEEP_D + 1, yaw: Math.PI };
     // otherwise an open floor near the centre, but not within a few strides of a creature,
     // so a walk does not open in the middle of a fight
     let best = null, bd = Infinity;
@@ -182,327 +94,383 @@ export class Walker {
       const dd = Math.hypot(cellX(i), cellZ(j) - 20) + (12 - clear) * 60;
       if (dd < bd) { bd = dd; best = [i, j]; }
     }
-    if (best) return { x: cellX(best[0]), z: cellZ(best[1]), yaw: 0 };
-    return { x: 0, z: lineZ(GRID_D) + 6, yaw: 0 };
+    if (best) return { i: best[0], j: best[1], yaw: Math.PI };
+    return { i: GRID_W / 2, j: GRID_D - 1, yaw: Math.PI };
+  }
+  cellSolid(i, j) {
+    if (!inGrid(i, j)) return true;
+    const f = this.state.floorAt(i, j);
+    if (!f && this.voidEdges) return true;
+    if (f && (byId[f].pit || f === 'lava')) return true;
+    return this.world.cellBlocks(i, j);
+  }
+  // the nearest square to (i, j) the hero can stand on
+  freeNear(i, j) {
+    for (let r = 0; r < 12; r++) {
+      for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+        if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+        if (!this.cellSolid(i + di, j + dj) && !this.world.creatureInCell(i + di, j + dj)) return [i + di, j + dj];
+      }
+    }
+    return [i, j];
   }
 
-  // what entering and resuming share: the camera, the pointer and a walker standing still
-  wake() {
+  // what entering and resuming share
+  wake(classId) {
     this.voidEdges = this.env.styleId === 'void' && Object.keys(this.state.data.floors).length > 0;
     this.active = true;
-    this.lockedOnce = false;
-    this.touching = false;
-    this.keys.clear();
-    this.stick.x = this.stick.y = 0;
-    this.gear.visible = true;
-    this.camera.fov = 72;
-    this.camera.near = 0.15;
-    this.camera.updateProjectionMatrix();
-    this.requestLock();
-    this.vy = 0;
-    this.onGround = true;
-    this.wantJump = false;
-    this.shake = 0;
-    this.swing = 0;
-    this.onTorch(this.handOn);
+    this.path = []; this.seg = null; this.wait = 0; this.then = null;
+    this.hoverAt = null;
+    this.world.setHero(classId || 'fighter');
+    this.world.heroDown(false);
+    this.handLight.intensity = 0;
+  }
+  // stand the figure in the middle of a square
+  standAt(i, j) {
+    this.ci = i; this.cj = j;
+    this.pos.set(cellX(i), 0, cellZ(j));
+    this.y = this.world.walkY(i, j);
+    this.world.placeHero(this.pos.x, this.y, this.pos.z);
   }
 
   // classId: one of the hero classes, or null to just look around
   enter(classId = null) {
-    this.setGear(classId);
-    this.wake();
     this.world.resetRuntime();
+    this.wake(classId);
     const sp = this.spawnPoint();
-    this.pos.set(sp.x, 0, sp.z);
-    this.yaw = sp.yaw ?? 0;
-    this.pitch = 0;
-    this.y = this.floorHeight(this.pos.x, this.pos.z);
-    [this.ci, this.cj] = worldToCell(this.pos.x, this.pos.z);
+    const [i, j] = this.freeNear(sp.i, sp.j);
+    this.standAt(i, j);
+    this.world.hero.want = this.world.hero.yaw = sp.yaw;
     this.game.start(classId, this);
   }
 
   // carry on a walk that exit() handed back
   resume(run) {
-    this.wake();
+    this.wake(run.classId);
     this.world.restoreRuntime(run.world);
-    this.pos.copy(run.pos);
-    this.yaw = run.yaw;
-    this.pitch = run.pitch;
-    this.y = this.floorHeight(this.pos.x, this.pos.z);
-    [this.ci, this.cj] = worldToCell(this.pos.x, this.pos.z);
+    this.standAt(run.i, run.j);
+    this.world.hero.want = this.world.hero.yaw = run.yaw;
     this.game.resumed();
   }
 
-  // Leave walk mode. A walk that is still going is handed to onExit, so it can be resumed;
+  // Leave the game. A run that is still going is handed to onExit, so it can be resumed;
   // the map shows as built again meanwhile.
   exit() {
     if (!this.active) return;
     this.active = false;
     const g = this.game;
-    const run = g.active && !g.over && !g.dying ? { world: this.world.saveRuntime(), pos: this.pos.clone(), yaw: this.yaw, pitch: this.pitch } : null;
+    const run = g.active && !g.over && !g.dying ? { world: this.world.saveRuntime(), i: this.ci, j: this.cj, yaw: this.world.hero?.yaw || 0, classId: g.classId } : null;
     if (!run) g.stop();
     this.world.lookAt = null;
-    this.keys.clear();
     this.handLight.intensity = 0;
-    this.gear.visible = false;
-    if (document.pointerLockElement === this.dom) document.exitPointerLock();
+    this.path = []; this.seg = null;
     this.onPrompt(null);
+    this.world.clearMarks();
+    this.world.setHero(null);
     this.world.resetRuntime();
     this.onExit(run);
   }
 
-  cellSolid(i, j) {
-    if (!inGrid(i, j)) return false;
-    const f = this.state.floorAt(i, j);
-    // in the void there is nothing under a square without a floor
-    if (!f && this.voidEdges) return true;
-    if (f && (byId[f].pit || f === 'lava')) return true;
-    return this.world.cellBlocks(i, j);
+  // ---------- what is under the pointer ----------
+  ray(x, y) {
+    const r = this.dom.getBoundingClientRect();
+    this.mouse.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+    this.camera.updateMatrixWorld();
+    this.raycaster.setFromCamera(this.mouse, this.camera);
+    return this.raycaster;
   }
 
-  floorHeight(x, z) {
-    const [i, j] = worldToCell(x, z);
-    if (inGrid(i, j)) {
-      const ramp = this.world.stairHeight(x, z);
-      if (ramp !== null) return ramp;
-      const base = this.state.topAt(i, j);
-      const f = this.state.floorAt(i, j);
-      if (f === 'water') return base - 0.9;
-      return base + (f ? FLOOR_Y : 0);
-    }
-    return Math.max(this.env.heightAt(x, z), -0.5);
-  }
-
-  // Can the walker get from where they are to (x, z)? Ledges taller than a stair step need
-  // stairs, or a jump: in the air the ledge is judged against how high the feet are.
-  climbBlocked(x, z, dx, dz) {
-    const here = this.onGround ? this.floorHeight(this.pos.x, this.pos.z) : this.y;
-    const lx = x + Math.sign(dx) * R * 0.9, lz = z + Math.sign(dz) * R * 0.9;
-    // on a flight of stairs the slope is steady, so judge by the very next stride instead of the look-ahead
-    if (this.world.stairHeight(lx, lz) !== null || this.world.stairHeight(x, z) !== null) return this.floorHeight(x, z) - here > STEP + Math.hypot(dx, dz);
-    return this.floorHeight(lx, lz) - here > STEP;
-  }
-
-  collides(x, z) {
-    const [ci, cj] = worldToCell(x, z);
-    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) {
-      // edges around cell (i,j): north h(i,j) and west v(i,j); neighbours cover the rest
-      if (this.world.edgeBlocks('h', i, j)) {
-        if (distPointSeg(x, z, lineX(i) - 0.3, lineZ(j), lineX(i + 1) + 0.3, lineZ(j)) < R + 0.3) return true;
-      }
-      if (this.world.edgeBlocks('v', i, j)) {
-        if (distPointSeg(x, z, lineX(i), lineZ(j) - 0.3, lineX(i), lineZ(j + 1) + 0.3) < R + 0.3) return true;
-      }
-      if (this.cellSolid(i, j)) {
-        const x0 = lineX(i) + 0.35, x1 = lineX(i + 1) - 0.35, z0 = lineZ(j) + 0.35, z1 = lineZ(j + 1) - 0.35;
-        const dx = Math.max(x0 - x, 0, x - x1), dz = Math.max(z0 - z, 0, z - z1);
-        if (Math.hypot(dx, dz) < R) return true;
-      }
-    }
-    return false;
-  }
-
-  // the one thing the walker is aiming at and could act on: { kind, ref, label, sub, mon }
-  findTarget() {
+  // The thing at a point of the screen: { kind, ...}. Kinds: creature (mon), door (key),
+  // chest, potion, key, exit, heal, trap (ref: the piece), floor (cell), or null.
+  targetAt(x, y) {
     const g = this.game;
-    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
-    let best = null, bs = Infinity;
-    const consider = (kind, ref, x, z, label, reach = 0, more = null) => {
-      const dx = x - this.pos.x, dz = z - this.pos.z;
-      const d = Math.hypot(dx, dz);
-      if (d > 6.5 + reach || d < 0.01) return;
-      const cos = (dx * fx + dz * fz) / d;
-      if (cos < 0.55) return;
-      const score = d * (2 - cos);
-      if (score < bs) { bs = score; best = { kind, ref, label, ...more }; }
+    const hit = this.world.pickFigures(this.ray(x, y));
+    const p = this.editor.pickPoint({ clientX: x, clientY: y });
+    // a creature or a door the ray meets before the ground
+    if (hit && (!p || hit.distance <= this.camera.position.distanceTo(p) + 0.5)) {
+      if (hit.kind === 'creature') { const m = g.mons.get(hit.id); if (m && !m.dead) return { kind: 'creature', mon: m }; }
+      if (hit.kind === 'door') return { kind: 'door', key: hit.key };
+    }
+    if (!p) return null;
+    const [i, j] = worldToCell(p.x, p.z);
+    if (!inGrid(i, j)) return null;
+    // a creature standing on the square
+    const ob = this.world.creatureInCell(i, j);
+    if (ob) { const m = g.mons.get(ob.id); if (m && !m.dead) return { kind: 'creature', mon: m }; }
+    // a door: the edge of this square nearest the point, when the point is close to it
+    const fx = (p.x - lineX(i)) / CELL, fz = (p.z - lineZ(j)) / CELL;
+    const near = [['h', i, j, fz], ['h', i, j + 1, 1 - fz], ['v', i, j, fx], ['v', i + 1, j, 1 - fx]].sort((a, b) => a[3] - b[3])[0];
+    if (near[3] < 0.16) {
+      const a = this.state.anchorOf(near[0], near[1], near[2]);
+      if (a && byId[a.e.t]?.door) return { kind: 'door', key: a.key };
+    }
+    for (const ob2 of this.state.objectsAt(i, j)) {
+      const it = byId[ob2.t];
+      if (it.cat === 'creature') continue;
+      if (ob2.t === 'fountain' || ob2.t === 'well') return { kind: 'heal', ref: ob2 };
+      if (ob2.t === 'potions' && !this.world.consumed.has(ob2.id)) return { kind: 'potion', ref: ob2 };
+      if (it.key && !this.world.consumed.has(ob2.id)) return { kind: 'key', ref: ob2 };
+      if (it.exit) return { kind: 'exit', ref: ob2 };
+      if (it.trap && g.trapLive(ob2) && (!it.trap.hidden || this.world.spotted.has(ob2.id))) return { kind: 'trap', ref: ob2, cell: [i, j] };
+      if (it.interact && !this.world.openChests.has(ob2.id)) return { kind: 'chest', ref: ob2 };
+    }
+    return { kind: 'floor', cell: [i, j] };
+  }
+
+  // A plan for a target: where to walk and what to do there. { label, sub, path, cells, act, why }
+  plan(t) {
+    const g = this.game;
+    if (!t || g.over || g.dying) return null;
+    const here = [this.ci, this.cj];
+    const fight = !!g.combat;
+    const mine = !fight || g.turn === 'hero';
+    const a = g.current();
+    // walk to the first square that `goal` accepts; in a fight only as far as the move left
+    const walk = (goal) => {
+      if (goal(this.ci, this.cj)) return { path: [], cost: 0 };
+      return g.route(goal);
     };
-    // creatures: anything the hero's attack can reach, when the view points at it
-    if (g.cls) {
-      const range = Math.max(6.5, g.cls.attack.range * CELL + 1.5);
-      for (const m of g.mons.values()) {
-        if (m.dead) continue;
-        const p = this.world.creatureXZ(m.id);
-        if (!p) continue;
-        const dx = p.x - this.pos.x, dz = p.z - this.pos.z;
-        const d = Math.hypot(dx, dz);
-        const ahead = dx * fx + dz * fz;
-        if (d > range + m.w * 1.5 || ahead <= 0) continue;
-        // how far the view line passes from the creature's middle; nothing behind a wall is offered
-        if (Math.abs(dx * fz - dz * fx) > m.w * 1.5 + 0.6 + d * 0.03 || !g.sees(m)) continue;
-        const score = d * (2 - ahead / d) * 0.8;
-        if (score < bs) { bs = score; best = { kind: 'creature', ref: m, mon: m, label: `Attack the ${m.name}`, sub: g.describe(m) }; }
+    const adjacentTo = (ob) => {
+      const [w, d] = footprint(ob.t, ob.r);
+      const m = { i: ob.i, j: ob.j, w, d };
+      return (i, j) => g.footDist(ob.i, ob.j, w, d, i, j) <= 1 && g.reachableFrom(ob.i, ob.j, m, [i, j]);
+    };
+    // a piece is used from its own square, or from beside it when it stands on something solid
+    // (a potion on a table) or is solid itself (a chest, a fountain)
+    const reachOf = (ob) => {
+      const [w, d] = footprint(ob.t, ob.r);
+      let solid = false;
+      for (let x = 0; x < w; x++) for (let y = 0; y < d; y++) if (g.blocked[(ob.j + y) * GRID_W + ob.i + x]) solid = true;
+      return solid ? adjacentTo(ob) : (a2, b2) => g.footDist(ob.i, ob.j, w, d, a2, b2) === 0;
+    };
+    const withWalk = (r, label, act, sub = '') => {
+      if (!mine) return { label, sub: 'Wait for your turn', path: [], act: null };
+      if (!r) return { label, sub: fight ? 'Out of reach this turn' : 'You cannot get there', path: [], act: null };
+      return { label, sub, path: r.path, act };
+    };
+    switch (t.kind) {
+      case 'creature': {
+        const m = t.mon;
+        if (!g.cls) return { label: cap(m.name), sub: 'Play as a hero to fight', path: [], act: null };
+        if (a.kind === 'area') {
+          const cell = [m.i + (m.w >> 1), m.j + (m.d >> 1)];
+          return this.areaPlan(a, cell, `${a.name} on the ${m.name}`);
+        }
+        const why = g.why(a);
+        const label = `${a.name} · the ${m.name} (${m.hp} hp)`;
+        if (why) return { label, sub: why, path: [], act: null, mon: m };
+        if (!g.rangeWhy(a, m, here)) return { label, sub: g.preview(a, m), path: [], act: () => g.perform(a, { mon: m }), mon: m };
+        const r = walk(g.standsFor(a, m));
+        return { ...withWalk(r, label, () => g.perform(a, { mon: m }), `Walk closer first · ${g.preview(a, m)}`), mon: m };
       }
-    }
-    const [ci, cj] = worldToCell(this.pos.x, this.pos.z);
-    for (let i = ci - 4; i <= ci + 4; i++) for (let j = cj - 4; j <= cj + 4; j++) {
-      for (const o of ['h', 'v']) {
+      case 'door': {
+        const { o, i, j } = parseEdge(t.key);
         const e = this.state.edgeRaw(o, i, j);
-        if (!e || e.t === 'cover' || !byId[e.t].door) continue;
-        const k = `${o}:${i}:${j}`;
-        const span = e.span || 1;
-        const [x, z] = edgeCenter(o, i, j, span);
-        const open = this.world.isDoorOpen(k);
         const it = byId[e.t];
+        const span = e.span || 1;
+        const open = this.world.isDoorOpen(t.key);
         const nm = it.secret ? 'the loose stone' : `the ${it.name.toLowerCase()}`;
-        const locked = it.locked && g.cls && !this.world.unlocked.has(k);
-        consider('door', k, x, z, `${open ? 'Close' : locked ? 'Unlock' : 'Open'} ${nm}`, (span - 1) * 1.5, locked ? { sub: g.keys ? 'Uses one key' : 'Needs a key' } : null);
+        const locked = it.locked && g.cls && !this.world.unlocked.has(t.key);
+        // the squares on either side of the door
+        const sides = new Set();
+        for (let s = 0; s < span; s++) {
+          if (o === 'h') { sides.add(`${i + s},${j}`); sides.add(`${i + s},${j - 1}`); } else { sides.add(`${i},${j + s}`); sides.add(`${i - 1},${j + s}`); }
+        }
+        const r = walk((a2, b2) => sides.has(`${a2},${b2}`));
+        const label = `${open ? 'Close' : locked ? 'Unlock' : 'Open'} ${nm}`;
+        const sub = locked ? (g.keys ? 'Uses one key' : g.cls.lockpick !== null ? 'Try to pick the lock' : 'Needs a key') : '';
+        return withWalk(r, label, () => this.door(t.key), sub);
       }
-      for (const ob of this.state.objectsAt(i, j)) {
+      case 'floor': {
+        const [i, j] = t.cell;
+        if (i === this.ci && j === this.cj) return null;
+        if (a && a.kind === 'area' && g.cls && fight) return this.areaPlan(a, t.cell, a.name);
+        if (fight && !mine) return { label: '', sub: 'Wait for your turn', path: [], act: null };
+        let r = g.route((a2, b2) => a2 === i && b2 === j, Infinity);
+        if (!r) return { label: 'You cannot get there', sub: '', path: [], act: null };
+        let sub = '';
+        if (fight) {
+          const left = g.moveLeft();
+          if (r.cost > left) {
+            // only part of the way this turn
+            let c = 0, n = 0;
+            for (; n < r.path.length; n++) { c += g.stepCost(...r.path[n]); if (c > left) break; }
+            r = { path: r.path.slice(0, n), cost: c };
+            sub = n ? `${n * CELL} ft this turn, the rest next turn` : 'No movement left. Press Enter to end your turn.';
+          } else sub = `${r.cost * CELL} ft of ${left * CELL} ft`;
+        }
+        return { label: fight ? 'Move' : '', sub, path: r.path, act: null };
+      }
+      case 'key': {
+        const r = walk(reachOf(t.ref));
+        return withWalk(r, 'Take the key', () => g.use({ kind: 'key', ref: t.ref }));
+      }
+      case 'trap': {
+        const nm = byId[t.ref.t].name.toLowerCase();
+        const ob = t.ref;
+        const r = walk((a2, b2) => (a2 !== ob.i || b2 !== ob.j) && Math.max(Math.abs(a2 - ob.i), Math.abs(b2 - ob.j)) <= 1 && g.reachableFrom(ob.i, ob.j, { i: ob.i, j: ob.j, w: 1, d: 1 }, [a2, b2]));
+        return withWalk(r, `Disarm the ${nm}`, () => g.use({ kind: 'trap', ref: ob }), fight ? 'Takes your action' : '');
+      }
+      default: {
+        const ob = t.ref;
         const it = byId[ob.t];
-        if (ob.i !== i || ob.j !== j || it.cat === 'creature') continue;
-        const [w, d] = footprint(ob.t, ob.r);
-        const x = lineX(ob.i) + (w * CELL) / 2, z = lineZ(ob.j) + (d * CELL) / 2;
         const nm = it.name.toLowerCase();
-        if (ob.t === 'fountain' || ob.t === 'well') consider('heal', ob, x, z, `Drink from the ${nm}`, (w - 1) * 1.5 + 0.5);
-        else if (ob.t === 'potions') { if (!this.world.consumed.has(ob.id)) consider('potion', ob, x, z, 'Drink a potion'); }
-        else if (it.key) { if (!this.world.consumed.has(ob.id)) consider('key', ob, x, z, 'Take the key'); }
-        else if (it.exit) consider('exit', ob, x, z, 'Leave the dungeon');
-        else if (it.trap) {
-          // a trap you know about and are not standing on can be made safe
-          if (g.trapLive(ob) && (!it.trap.hidden || this.world.spotted.has(ob.id)) && (i !== ci || j !== cj)) consider('trap', ob, x, z, `Disarm the ${nm}`, 0, { sub: 'Or jump over it' });
-        } else if (it.interact && !this.world.openChests.has(ob.id)) consider('chest', ob, x, z, `Open ${nm.replace('mimic', 'chest')}`);
+        const label = { heal: `Drink from the ${nm}`, potion: 'Drink a potion', exit: 'Leave the dungeon', chest: `Open the ${nm.replace('mimic', 'chest')}` }[t.kind];
+        const sub = t.kind === 'heal' ? 'Rest: restores health and spells' : fight && (t.kind === 'potion' || t.kind === 'chest') ? 'Takes your action' : '';
+        const r = walk(reachOf(ob));
+        return withWalk(r, label, () => g.use({ kind: t.kind, ref: ob }), sub);
       }
     }
-    return best;
+  }
+  areaPlan(a, cell, label) {
+    const g = this.game;
+    const why = g.why(a) || g.areaWhy(a, cell);
+    const area = g.blast(cell[0], cell[1], a.radius);
+    const hit = [...g.mons.values()].filter((m) => !m.dead && area.some(([i, j]) => i >= m.i && i < m.i + m.w && j >= m.j && j < m.j + m.d)).length;
+    const me = area.some(([i, j]) => i === this.ci && j === this.cj);
+    const sub = why || `Catches ${hit} ${hit === 1 ? 'creature' : 'creatures'}${me ? ', and you' : ''} · Dex save DC ${a.dc} for half`;
+    return { label, sub, path: [], area, act: why ? null : () => g.perform(a, { cell }) };
   }
 
-  interact() {
-    const t = this.target;
-    if (!t) return;
-    if (t.kind !== 'door') { this.game.use(t); return; }
-    const { o, i, j } = parseEdge(t.ref);
+  // open or close a door the hero stands next to
+  door(k) {
+    const { o, i, j } = parseEdge(k);
     const e = this.state.edgeRaw(o, i, j);
-    if (this.world.isDoorOpen(t.ref)) {
-      // don't close a door on yourself
-      const span = e?.span || 1;
-      const [x, z] = edgeCenter(o, i, j, span);
-      const along = o === 'h' ? Math.abs(this.pos.x - x) : Math.abs(this.pos.z - z);
-      const across = o === 'h' ? Math.abs(this.pos.z - z) : Math.abs(this.pos.x - x);
-      if (across < 2.2 && along < (span * CELL) / 2 + 0.5) { this.onToast('Step out of the doorway first.'); return; }
-    } else if (!this.game.tryDoor(t.ref, byId[e.t])) return;
-    this.world.toggleDoor(t.ref);
-    this.onSound('door', this.world.isDoorOpen(t.ref));
+    if (!e) return;
+    if (!this.world.isDoorOpen(k) && !this.game.tryDoor(k, byId[e.t])) return;
+    if (this.world.isDoorOpen(k)) {
+      // nobody may stand in the way of a door that swings shut; the hero stands beside it
+      const span = e.span || 1;
+      for (let s = 0; s < span; s++) {
+        const a = o === 'h' ? [i + s, j] : [i, j + s];
+        const b = o === 'h' ? [i + s, j - 1] : [i - 1, j + s];
+        if (this.world.creatureInCell(...a) || this.world.creatureInCell(...b)) { this.onToast('Something is in the way.'); return; }
+      }
+    }
+    this.world.toggleDoor(k);
+    this.game.forget();
+    this.game.pushHud();
+    this.onSound('door', this.world.isDoorOpen(k));
   }
 
-  // a connected gamepad: left stick moves, right stick looks, buttons act
-  pollPad(dt) {
-    this.pad.x = this.pad.y = 0;
-    this.pad.run = false;
-    let gp = null;
-    try { for (const p of navigator.getGamepads ? navigator.getGamepads() : []) if (p && p.connected && (!gp || p.mapping === 'standard')) gp = p; } catch { return; }
-    if (!gp) { this.padWas = []; return; }
-    const dead = (v) => (Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82);
-    this.pad.x = dead(gp.axes[0] || 0);
-    this.pad.y = dead(gp.axes[1] || 0);
-    this.look(dead(gp.axes[2] || 0) * 2.6 * dt, dead(gp.axes[3] || 0) * 1.8 * dt);
-    const down = gp.buttons.map((b) => b.pressed);
-    const hit = (k) => down[k] && !this.padWas[k];
-    if (!this.padSeen) { this.padSeen = true; this.onToast('Gamepad: A jump · X or RT act · Y special · B end turn · LB torch · Start leaves.'); }
-    if (hit(0)) this.jump();
-    if (hit(2) || hit(7)) this.act();
-    if (hit(3)) this.special();
-    if (hit(1)) this.endTurn();
-    if (hit(4)) this.toggleTorch();
-    if (hit(9)) { this.padWas = down; this.exit(); return; }
-    this.pad.run = !!down[6] || !!down[10];
-    this.padWas = down;
+  click(x, y) {
+    const g = this.game;
+    if (g.over || g.dying) return;
+    if (this.busy()) return;
+    const t = this.targetAt(x, y);
+    const p = this.plan(t);
+    if (!p) return;
+    if (!p.act && !p.path.length) { if (p.sub || p.label) this.onToast(p.sub || p.label); return; }
+    this.go(p.path, p.act);
+    this.hoverT = 0;
+  }
+
+  // walk a list of squares, then do `then` (if the walk was not cut short)
+  go(path, then = null) {
+    this.path = path.slice();
+    this.then = then;
+    this.world.clearMarks();
+    if (!this.path.length) this.arrive();
+  }
+  arrive() {
+    const then = this.then;
+    this.then = null;
+    this.world.heroWalking(false);
+    if (then && !this.game.over && !this.game.dying) then();
+    this.game.arrived();
+    this.hoverT = 0;
+  }
+
+  // the next step of the walk: ask the game, let creatures strike, then set off
+  nextStep() {
+    const g = this.game;
+    const [ni, nj] = this.path[0];
+    const di = ni - this.ci, dj = nj - this.cj;
+    // a closed door on the way: open it, and let it swing before walking through
+    const shut = Math.abs(di) + Math.abs(dj) === 1 ? g.doorBetween(this.ci, this.cj, di, dj) : null;
+    if (shut) {
+      this.world.faceHero(cellX(ni), cellZ(nj));
+      this.door(shut);
+      if (!this.world.isDoorOpen(shut)) { this.path = []; this.then = null; this.arrive(); return; }
+      this.wait = 0.45;
+      return;
+    }
+    const ok = Math.abs(di) <= 1 && Math.abs(dj) <= 1 && g.canStepHero(this.ci, this.cj, di, dj) && g.canStep(ni, nj);
+    if (!ok || g.over || g.dying) { this.path = []; this.then = null; this.arrive(); return; }
+    this.path.shift();
+    const wait = g.leaving(this.ci, this.cj, ni, nj);
+    const from = [this.pos.x, this.y, this.pos.z];
+    const to = [cellX(ni), this.world.walkY(ni, nj), cellZ(nj)];
+    this.seg = { from, to, t: 0, len: Math.hypot(to[0] - from[0], to[2] - from[2]), cell: [ni, nj], drop: Math.max(0, from[1] - to[1]) };
+    this.wait = wait;
+    this.world.faceHero(to[0], to[2]);
   }
 
   update(dt) {
     if (!this.active) return;
-    this.pollPad(dt);
-    if (!this.active) return; // the gamepad's Start button left walk mode
     const g = this.game;
-    const k = this.keys;
-    const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-    const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
-    // how hard the walker pushes forward and sideways, from keys, the touch stick and the gamepad
-    let ahead = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - this.stick.y - this.pad.y;
-    let side = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + this.pad.x;
-    // the touch stick walks forward and back, and turns when pushed to the side (about 2.4 rad/s)
-    const sx = Math.abs(this.stick.x) > 0.18 ? (this.stick.x - Math.sign(this.stick.x) * 0.18) / 0.82 : 0;
-    this.yaw -= sx * 2.4 * dt;
-    const push = Math.min(1, Math.hypot(ahead, side));
-    const mv = new THREE.Vector3().addScaledVector(fwd, ahead).addScaledVector(right, side);
-    const inWater = inGrid(this.ci, this.cj) && this.state.floorAt(this.ci, this.cj) === 'water';
-    const speed = (k.has('ShiftLeft') || k.has('ShiftRight') || this.pad.run ? 20 : 11) * (inWater ? 0.5 : 1) * push;
-    if (push > 0.01 && !g.over && !g.dying) {
-      mv.normalize().multiplyScalar(speed * dt);
-      this.tryMove(this.pos.x + mv.x, this.pos.z, mv.x, 0);
-      this.tryMove(this.pos.x, this.pos.z + mv.z, 0, mv.z);
-      if (this.onGround) {
-        this.bob += dt * speed * 0.9;
-        this.stride = (this.stride || 0) + dt * speed;
-        if (this.stride > 5.2) { this.stride = 0; this.onSound('step', inWater); }
+    if (this.wait > 0) {
+      this.wait -= dt;
+      this.world.heroWalking(false);
+      if (g.dying || g.over) { this.seg = null; this.path = []; }
+    } else if (this.seg) {
+      const s = this.seg;
+      s.t = Math.min(1, s.t + (dt * SPEED) / Math.max(0.5, s.len));
+      this.pos.x = s.from[0] + (s.to[0] - s.from[0]) * s.t;
+      this.pos.z = s.from[2] + (s.to[2] - s.from[2]) * s.t;
+      // feet follow a stair's slope; a drop off a ledge falls in the last part of the step
+      const stair = this.world.stairHeight(this.pos.x, this.pos.z);
+      const ground = stair !== null ? stair : s.t < 0.5 ? s.from[1] : s.to[1];
+      this.y += (Math.max(ground, s.to[1] + (s.from[1] - s.to[1]) * (1 - s.t) * (s.drop > 3 ? 1 : 0)) - this.y) * Math.min(1, dt * 16);
+      this.world.heroWalking(true);
+      if (s.t >= 1) {
+        this.seg = null;
+        this.y = s.to[1];
+        [this.ci, this.cj] = s.cell;
+        this.onSound('step', this.state.floorAt(this.ci, this.cj) === 'water');
+        g.stepped(this.ci, this.cj);
+        if (s.drop > 3) g.landed(this.ci, this.cj, s.drop);
+        if (!this.path.length) this.arrive();
       }
-    }
-    const [bx, bz] = this.env.walkBounds();
-    this.pos.x = clamp(this.pos.x, -bx, bx);
-    this.pos.z = clamp(this.pos.z, -bz, bz);
+    } else if (this.path.length) this.nextStep();
+    else this.world.heroWalking(false);
+    this.world.placeHero(this.pos.x, this.y, this.pos.z);
 
-    // feet: follow the floor, jump, fall
-    const floor = this.floorHeight(this.pos.x, this.pos.z);
-    if (this.onGround) {
-      if (floor < this.y - STEP) { this.onGround = false; this.vy = 0; this.peak = this.y; }
-      else this.y += (floor - this.y) * Math.min(1, dt * 10);
-    }
-    if (this.wantJump && this.onGround && !g.over && !g.dying) { this.onGround = false; this.vy = JUMP; this.peak = this.y; }
-    this.wantJump = false;
-    if (!this.onGround) {
-      this.vy -= GRAVITY * dt;
-      this.y += this.vy * dt;
-      this.peak = Math.max(this.peak, this.y);
-      if (this.y <= floor && this.vy <= 0) {
-        const drop = this.peak - floor;
-        this.y = floor; this.vy = 0; this.onGround = true;
-        if (drop > 2.2) this.shake = Math.max(this.shake, 0.15);
-        g.landed(this.ci, this.cj, drop);
-      }
-    }
-    const bobY = Math.sin(this.bob) * 0.12;
-    this.camera.position.set(this.pos.x, this.y + EYE + bobY, this.pos.z);
-    let shakeX = 0;
-    if (this.shake > 0) { this.shake -= dt; shakeX = Math.sin(this.shake * 60) * this.shake * 0.08; }
-    this.camera.rotation.set(this.pitch, this.yaw + shakeX, 0, 'YXZ');
-
-    this.handLight.position.copy(this.camera.position).addScaledVector(fwd, 0.9).add(new THREE.Vector3(0, -0.1, 0)).addScaledVector(right, -0.5);
-    this.handLight.intensity = this.handOn ? 10 * (1 + Math.sin(performance.now() / 90) * 0.04) : 0;
+    // a torch carried above the hero's head
+    this.handLight.position.set(this.pos.x, this.y + 8.5, this.pos.z);
+    this.handLight.intensity = g.over ? 0 : 70 * (1 + Math.sin(performance.now() / 90) * 0.04);
 
     this.world.lookAt = this.pos;
     g.update(dt);
     if (!this.active) return; // the game ended the run
-    this.animateGear(dt);
-    const t = g.over || g.dying ? null : this.findTarget();
-    this.target = t;
-    this.onPrompt(t ? t.label : null, t ? t.kind : null, t ? t.sub : null);
+    this.updateHover(dt);
   }
 
-  // one axis of a step; the game may refuse a step into another square (no movement left this turn)
-  tryMove(nx, nz, dx, dz) {
-    if (this.collides(nx, nz) || this.climbBlocked(nx, nz, dx, dz)) return;
-    const [ni, nj] = worldToCell(nx, nz);
-    const crossed = ni !== this.ci || nj !== this.cj;
-    if (crossed && !this.game.canStep()) return;
-    this.pos.x = nx; this.pos.z = nz;
-    if (crossed) { this.ci = ni; this.cj = nj; this.game.stepped(ni, nj, this.onGround); }
-  }
-
-  // Nothing is held on screen. The hero's weapon appears only for the moment of an attack:
-  // a blade sweeps up from the lower right across the view, a staff rises and thrusts forward.
-  animateGear(dt) {
-    this.gearTorch.visible = false; // the torch is light and a HUD icon, not a thing on screen
-    if (this.swing > 0) this.swing -= dt * 0.7; // game.js sets 0.25, which lasts about a third of a second
-    const p = 1 - Math.max(0, this.swing) / 0.25; // 0 at the start of the strike, 1 at its end
-    const sword = this.gearSword;
-    sword.visible = this.swing > 0 && !!this.game.cls;
-    if (!sword.visible) return;
-    const arc = Math.sin(p * Math.PI);
-    if (this.gearCasts) {
-      sword.rotation.set(this.swordRest.x - arc * 0.75, this.swordRest.y, this.swordRest.z + arc * 0.2);
-      sword.position.set(this.swordPos.x - arc * 0.1, this.swordPos.y - 0.7 * (1 - arc) + arc * 0.14, this.swordPos.z - arc * 0.4);
-    } else {
-      sword.rotation.set(this.swordRest.x - arc * 1.2, this.swordRest.y - 0.5 + p * 0.9, this.swordRest.z - 0.5 + p * 1.9);
-      sword.position.set(this.swordPos.x + 0.25 - p * 1.0, this.swordPos.y - 0.45 * (1 - arc), this.swordPos.z - arc * 0.2);
+  // what the pointer would do: a prompt beside it, and marks on the floor
+  updateHover(dt) {
+    this.hoverT -= dt;
+    if (this.hoverT > 0) return;
+    this.hoverT = 0.08;
+    const g = this.game;
+    const h = this.hoverAt;
+    if (!h || this.busy() || g.over || g.dying) {
+      this.world.showMarks('hover', []); this.world.showMarks('path', []); this.world.showMarks('area', []);
+      this.onPrompt(null);
+      return;
     }
+    const t = this.targetAt(h.x, h.y);
+    const p = this.plan(t);
+    let cells = [];
+    if (t && t.kind === 'floor') cells = [t.cell];
+    else if (t && t.kind === 'creature') { const m = t.mon; for (let a = 0; a < m.w; a++) for (let b = 0; b < m.d; b++) cells.push([m.i + a, m.j + b]); }
+    else if (t && t.ref) { const [w, d] = footprint(t.ref.t, t.ref.r); for (let a = 0; a < w; a++) for (let b = 0; b < d; b++) cells.push([t.ref.i + a, t.ref.j + b]); }
+    this.world.showMarks('hover', p ? cells : []);
+    this.world.showMarks('path', p && p.path ? p.path : []);
+    this.world.showMarks('area', p && p.area ? p.area : []);
+    this.dom.style.cursor = p && (p.act || p.path.length) ? 'pointer' : 'default';
+    if (!p || (!p.label && !p.sub)) { this.onPrompt(null); return; }
+    this.onPrompt(p.label || p.sub, t.kind, p.label ? p.sub : '', h.x, h.y);
   }
 }
+
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
