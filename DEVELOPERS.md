@@ -22,10 +22,12 @@ The normal build (`pnpm build`, in `dist/`) is a progressive web app. Opened in 
 
 | File | Role |
 | --- | --- |
-| `public/manifest.webmanifest` | The app's name, colours and icons for installing |
+| `public/manifest.webmanifest` | The app's name, colours, icons and screenshots for installing. `id` is the app's permanent identity: browsers resolve it against the site's origin, not this folder, so it is the full path `/DungeonForge/`. Changing it makes a new app of every installed copy |
+| `public/screenshots/` | One wide and one narrow picture, shown in the browser's install dialog |
 | `public/icons/` | The icons, made from `app-icon.png` (192 and 512 px, a maskable 512 px one on the night-blue background, an Apple touch icon and a favicon) |
 | `public/sw.js` | The offline worker. Pages come from the network first and from the saved copy offline; built scripts, styles and icons come from the copy first. The interface fonts are kept too |
 | `src/main.js` `registerOffline()` | Registers the worker as `sw.js?v=<version>`; a new version starts a fresh copy and drops the old one. Skipped in the dev server, the single-file and artifact builds and the Windows app |
+| `src/main.js` `installApp()` | The menu's **Install the app**: the Web Install API (`navigator.install()`, Chrome and Edge 158 or newer), else the `beforeinstallprompt` event of older ones. Hidden where neither exists and inside the installed app |
 
 To try it locally run `pnpm build` then `pnpm preview` (http://localhost:4173); the dev server never registers the worker.
 

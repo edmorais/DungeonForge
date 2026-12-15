@@ -129,6 +129,9 @@ export function buildUI(root, H) {
   // on a phone undo and redo leave the bar and live here
   const undoItem = item('Undo', 'Ctrl Z', () => H.undo(), { class: 'narrow-only' });
   const redoItem = item('Redo', 'Ctrl Shift Z', () => H.redo(), { class: 'narrow-only' });
+  // shown only where the browser can install the web app from a button (main.js installApp)
+  const installItem = item('Install the app', '', () => H.install(), { title: 'Install Dungeon Forge as an app: its own window, and it works offline' });
+  installItem.hidden = true;
   const menu = h('div', { class: 'menu', role: 'menu', 'aria-label': 'Menu' },
     h('div', { class: 'menu-title' }, 'File'),
     item('New dungeon…', 'N', () => H.newDungeon()),
@@ -136,6 +139,7 @@ export function buildUI(root, H) {
     item('Export this map…', 'Ctrl S', () => H.saveFile()),
     item('Take a picture', '', () => H.screenshot()),
     item('Export battle map…', '', () => H.battleMap()),
+    installItem,
     h('hr'),
     h('div', { class: 'menu-title' }, 'Map'),
     undoItem, redoItem,
@@ -539,6 +543,7 @@ export function buildUI(root, H) {
 
   return {
     toast,
+    setInstall(on) { installItem.hidden = !on; },
     setThumb(id, url) {
       state.thumbs[id] = url;
       const c = cards[id];

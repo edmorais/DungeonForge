@@ -327,6 +327,7 @@ Object.assign(H, {
     world.setCut(CUTS[cutIndex].h);
     ui.setCut(CUTS[cutIndex].label);
   },
+  install: () => installApp(),
   toggleSound: () => { audio.setEnabled(!audio.enabled); ui.setSound(audio.enabled); ui.toast(audio.enabled ? 'Sound on.' : 'Sound off.'); },
   soundOn: () => audio.enabled,
   toggleGrid: () => { gridOn = !gridOn; editor.setGridVisible(gridOn); ui.setGrid(gridOn); },
@@ -1032,5 +1033,48 @@ function registerOffline() {
   });
 }
 registerOffline();
+
+// ---------- installing the web app from the menu ----------
+// The Web Install API (navigator.install) where the browser has it, else the install prompt that
+// Chrome and Edge offer the page (beforeinstallprompt). Elsewhere (Safari, Firefox) the item stays
+// hidden and the browser's own menu installs the app. Never inside the installed app itself, a
+// frame (the API refuses there), the Windows app, or the single-file and artifact builds.
+let installPrompt = null;
+const runningAsApp = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)').matches;
+function installable() {
+  if (import.meta.env.MODE === 'single' || isDesktop() || window.claude || !window.isSecureContext || window.top !== window || runningAsApp()) return false;
+  return 'install' in navigator || !!installPrompt;
+}
+async function installApp() {
+  try {
+    if ('install' in navigator) {
+      await navigator.install(); // no options: this page's own manifest
+      ui.setInstall(false);
+      return;
+    }
+    if (installPrompt) {
+      const p = installPrompt;
+      installPrompt = null; // a prompt can be shown only once
+      await p.prompt();
+      await p.userChoice;
+    }
+  } catch (e) {
+    if (e?.name === 'AbortError') return; // the player closed the browser's install dialog
+    ui.toast('This browser could not install the app. Try its own menu: Install, or Add to Home Screen.', 'danger');
+  }
+  ui.setInstall(installable());
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); // no mini-infobar on phones: the menu item offers it instead
+  installPrompt = e;
+  ui.setInstall(installable());
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null;
+  ui.setInstall(false);
+  ui.toast('Dungeon Forge is installed. Open it from your apps; it also works offline.');
+});
+matchMedia('(display-mode: standalone)').addEventListener('change', () => ui.setInstall(installable()));
+ui.setInstall(installable());
 
 boot();

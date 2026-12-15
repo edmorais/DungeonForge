@@ -59,7 +59,7 @@ Made with Claude Opus 5.5.
 
 1. **Open Dungeon Forge** in a recent version of Chrome, Edge, Firefox or Safari. It needs a browser with WebGL 2, which almost all browsers from the last few years have. If you have the Windows app, start it like any other program.
 
-   **Install it as an app.** On the published web version, Chrome and Edge show an install button in the address bar, and on a phone you can choose *Add to Home Screen*. The installed app opens in its own window and works offline once it has been opened.
+   **Install it as an app.** On the published web version, open the ☰ menu and choose **Install the app** (Chrome and Edge). Other browsers install it from their own menu, for example *Add to Home Screen* on an iPhone. The installed app opens in its own window and works offline once it has been opened.
 2. **Choose how to start** on the welcome screen:
    - **Empty site**: a blank grid. You build everything.
    - **Random keep**: a new walled keep every time, already split into rooms with doors, furniture, loot and monsters.
