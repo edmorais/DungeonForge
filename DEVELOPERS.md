@@ -95,13 +95,18 @@ The first build compiles a few hundred Rust crates and takes several minutes; la
 | `src/config.js` | Grid constants (5 ft squares, 10 ft walls) and grid-to-world helpers |
 | `src/textures.js` | Canvas-painted textures (flagstone, cobble, planks, marble, brick, rock, lava…) with matching bump maps |
 | `src/materials.js` | Shared materials; structural materials carry the cutaway clipping plane |
-| `src/models.js` | Procedural builders for every piece |
+| `src/models.js` | Builders for the structural pieces (walls, doors, floors, stairs, traps); re-exports the ones below, so the catalogue reads everything from here |
+| `src/sculpt.js` | The modelling kit: bevelled boxes, lofts, turned shapes, cloth sheets, blades, vertex paint and baked shading |
+| `src/props.js` | Free-standing things: lights, stores, altars, tombs, camp gear, bones, treasure |
+| `src/nature.js` | Trees, plants and rocks, each with a plain version for the landscapes and a finer one for the map |
 | `src/catalog.js` | The palette: names, categories, footprints, layers, lights, gold values |
 | `src/state.js` | Map data, placement rules, undo/redo, save format |
 | `src/world.js` | Turns map data into instanced meshes, including the blocks under raised and sunken squares. Doors, lids and flames are animated separately |
 | `src/looks.js` | The picture looks (Scene panel → Look): one full-screen shader each, last in the composer chain. Ink and wash, Old map and Blueprint find ink lines in the depth of the scene; for them the RenderPass draws into a target that keeps its depth |
 | `src/perf.js` | GPU savings that leave the picture unchanged: the point-light shader branch, draw-order hints, the shadow-only layer and the frame gate for fast displays |
-| `src/heightmask.js` | A one-texel-per-square mask that opens holes in terrain, water and table surfaces over sunken squares |
+| `src/ground.js` | The smooth earth over raised and sunken squares: rounded lips, banks and corners, and its material |
+| `src/groundcover.js` | What each landscape's ground looks like (grass, leaf litter, sand, snow, rock, mud, heath), laid in the shader so that it never visibly repeats |
+| `src/heightmask.js` | The outline (written by `ground.js`) that opens holes in terrain, water and table surfaces over sunken ground, and the per-square mask that hides the flat grid there |
 | `src/lights.js` | A fixed pool of point lights (4 with shadows) reassigned to the nearest flames, so shaders never recompile |
 | `src/environment.js` | Sky, sun and moon, landscapes, terrain, scattered vegetation and weather particles |
 | `src/editor.js` | Camera, grid, ghost previews and the editing tools |

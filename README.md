@@ -210,6 +210,7 @@ What happens to raised and sunken squares:
 
 - **Raised squares** stand on blocks of masonry under stone floors, or on earth under grass, sand and snow.
 - **Sunken squares** open a pit in the landscape, with earth near the top and rock further down.
+- **Earth edges are rounded**, with sloping banks. Walls, stairs and stone floors keep a straight edge, and every square still counts as one height.
 - **Pieces sit on top of whatever square they stand on.** Walls, doors and furniture all follow the ground, and a wall along the edge of a ledge stands on the higher side, like a parapet.
 
 ---

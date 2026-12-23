@@ -21,6 +21,8 @@ export const G = () => new THREE.Group();
 
 export function add(parent, geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
   const mesh = new THREE.Mesh(geo, typeof m === 'string' ? mat(m) : m);
+  // a painted material reads a colour from every vertex; one that has none counts as white
+  if (mesh.material.vertexColors && !geo.attributes.color) geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(1), 3));
   mesh.position.set(x, y, z);
   mesh.rotation.set(rx, ry, rz);
   parent.add(mesh);
@@ -75,6 +77,32 @@ export function noShadow(obj) {
   return obj;
 }
 
+// A normal of length zero (a triangle squeezed to a line, two sides that cancel out) turns into NaN
+// in the shader, and bloom and ambient occlusion spread one such pixel over the whole picture as
+// black flashes. Give those corners their triangle's own direction. `geo` is not indexed.
+function repairNormals(geo) {
+  const p = geo.attributes.position, n = geo.attributes.normal, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < n.count; i++) {
+    if (n.getX(i) ** 2 + n.getY(i) ** 2 + n.getZ(i) ** 2 > 1e-8) continue; // false for NaN too
+    const t = i - (i % 3);
+    a.fromBufferAttribute(p, t); b.fromBufferAttribute(p, t + 1).sub(a); c.fromBufferAttribute(p, t + 2).sub(a);
+    b.cross(c);
+    if (b.lengthSq() > 1e-16) b.normalize(); else b.set(0, 1, 0);
+    n.setXYZ(i, b.x, b.y, b.z);
+  }
+}
+
+// exactly the attributes a batch uses: painted materials (vertexColors) keep their colours too
+function trimAttributes(geo, material) {
+  for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k) && !(k === 'color' && material.vertexColors)) geo.deleteAttribute(k);
+  const n = geo.attributes.position.count;
+  if (material.vertexColors && !geo.attributes.color) geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+  if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
+  if (!geo.attributes.normal) geo.computeVertexNormals();
+  repairNormals(geo);
+  geo.morphAttributes = {};
+}
+
 // ---------- prototype splitting ----------
 // Returns { parts: [{geometry, material, shadow}], dynamic: Group|null }
 export function splitPrototype(root) {
@@ -93,10 +121,7 @@ export function splitPrototype(root) {
       let geo = o.geometry.clone();
       geo.applyMatrix4(o.matrixWorld);
       if (geo.index) geo = geo.toNonIndexed();
-      for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
-      if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
-      if (!geo.attributes.normal) geo.computeVertexNormals();
-      geo.morphAttributes = {};
+      trimAttributes(geo, o.material);
       const key = o.material.uuid + (o.userData.noShadow ? ':ns' : '');
       if (!byMat.has(key)) byMat.set(key, { material: o.material, geos: [], shadow: !o.userData.noShadow });
       byMat.get(key).geos.push(geo);
@@ -135,7 +160,7 @@ function compactDynamic(node) {
         if (!ok) { keep.push(ch); continue; }
         const key = ch.material.uuid + (ch.userData.noShadow ? ':ns' : '');
         if (!byMat.has(key)) byMat.set(key, { material: ch.material, noShadow: !!ch.userData.noShadow, geos: [] });
-        byMat.get(key).geos.push(cleanGeometry(ch.geometry, _rel));
+        byMat.get(key).geos.push(cleanGeometry(ch.geometry, _rel, ch.material));
         dropped.push(ch);
         continue;
       }
@@ -162,14 +187,11 @@ function compactDynamic(node) {
 }
 
 // a copy of a mesh geometry in another space, with exactly the attributes the batches use
-function cleanGeometry(src, matrix) {
+function cleanGeometry(src, matrix, material) {
   let geo = src.clone();
   geo.applyMatrix4(matrix);
   if (geo.index) geo = geo.toNonIndexed();
-  for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
-  if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
-  if (!geo.attributes.normal) geo.computeVertexNormals();
-  geo.morphAttributes = {};
+  trimAttributes(geo, material);
   // a mirrored part (the second leaf of a double door) comes out with its triangles facing
   // inwards; swap two corners of each so it can share a mesh with the unmirrored parts
   if (matrix.determinant() < 0) {

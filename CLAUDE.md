@@ -20,9 +20,12 @@ There is no test runner, linter or type checker. Verify with `pnpm build` (must 
 - `config.js` grid: `CELL = 5` ft, `LEVEL = 2.5` ft (one height level), 64 × 48 squares, `WALL_H = 10`, `FLOOR_Y = 0.12`, `MAX_LEVEL = 12`. Cell (i, j) → world with `cellX/cellZ`, lines with `lineX/lineZ`.
 - `state.js` is the single source of truth: `data = { floors, heights, edges, objects, ... }`. Mutate through its methods, call `state.checkpoint()` before a user action (undo) and `state.emit()` after. Never touch three.js objects to change the map.
 - `world.js` rebuilds meshes from state on `emit`. Static geometry → `InstancedSet` batches (`geom.js`, `splitPrototype`). Nodes tagged `dyn(...)` in `models.js` (doors, lids, creatures, flames, pickups) stay separate so they can animate; `compactDynamic` merges their rigid children per material.
-- `catalog.js` defines every piece (`id, cat, name, size, layer, light, gp, rise...`); `CATEGORIES` order = palette order. `models.js` has a builder per id.
+- `catalog.js` defines every piece (`id, cat, name, size, layer, light, gp, rise...`); `CATEGORIES` order = palette order. `models.js` has a builder per id: structural pieces itself, the rest re-exported from `props.js`, `nature.js`, `furniture.js` and `creatures.js`.
+- `sculpt.js` is the modelling kit: `RB` (bevelled `BX`), `LOFT` (a skin over rings along a path), `TURN` (lathe rows `[radius, height]`), `SHEET` (cloth from a `fn(u, v)`), `ROBE`, `BLADE`, `ROCK` in `nature.js`. `paint(parent, geo, colour, ...)` colours vertices, so a whole figure is one or two draws (materials `figure`, `figureMetal`); `shade(root)` bakes soft shadow into painted meshes once per prototype. Triangles are cheap here, materials and `dyn` nodes are not.
 - Edges: key `h:i:j` (north side of cell) / `v:i:j` (west side). Wide pieces store `{t, f, span}` on the anchor and `{t:'cover', a:anchorKey}` on the rest. `f` = wall material a door is framed in (must be a material name, e.g. `caveRock`, not a wall id).
 - Heights: `data.heights["i,j"]` = integer level −12..12 (×`LEVEL`, 2.5 ft), 0 omitted. `heightmask.js` cuts holes in ground materials via `cutHoles(material)`; any new ground-like material needs it.
+- `ground.js` draws the earth over raised and sunken squares as one smooth surface (a height function sampled per square, cached per square) and writes the hole outline (`holeData`) from the same function, so never change one without the other. Banks go only where the higher square is earth (bare, dirt, grass, sand, snow, moss); masonry floors still get square blocks from `world.js`. The ground stays under walls and square against stairs (`drop()` picks the edge kind). It is only a picture: walking, picking and heights still use whole squares.
+- `groundcover.js` is the landscapes' ground surface: one picture per kind of land (`KINDS`, chosen by `cover` in `LANDSCAPES`), scattered by hexagons in the shader (`scatterTap`) so it never repeats, with broad tone and the bare patches from noise per pixel. Terrain and `ground.js` share `groundCover()`, so change it there, never in one of them. Each picture must average 0.5 or its hexagons show. `layerTap` does the same for the soil layers on banks, `scatterByPlace(material, feet)` for lava. Terrain vertex colours hold the base; their alpha says how far patches may show.
 - Stairs: climb toward local −z. Rotation r: 0 north, 1 west, 2 south, 3 east. A flight rises from its own square's level by `rise` ft; `world.stairHeight(x, z)` gives walk height.
 - `lights.js`: fixed pool of point lights (18 high / 8 low, 4 / 1 shadowed) reassigned to nearest flames, so shaders never recompile. Don't add `THREE.PointLight`s elsewhere.
 - `environment.js`: landscapes (`LANDSCAPES`), sky, sun/moon, terrain, scatter, particles, void and tabletop set pieces.
@@ -64,8 +67,12 @@ There is no test runner, linter or type checker. Verify with `pnpm build` (must 
 
 ## Known open items
 
-- Pit and terrace side walls (earth/rock column material) look flat; a stronger texture would help.
 - Stair thumbnails render last-ish and slowly on weak GPUs.
 - Cutaway clipping plane is absolute in height, so walls on raised ground may cut differently than expected.
 - Frame cost was measured on an RTX 3060 laptop GPU only (crypt: about 3 ms a frame, mostly draw-call CPU time; GPU cost is per pixel). Never measured on an integrated GPU, the real target; `__df.auto` and `__df.gate` show what Graphics: auto is doing there.
-- Flames batch by geometry + material uuid, so every flame must use the shared cones in `models.js flame()`; a flame with its own geometry becomes its own draw call.
+- Whole frames flashing black means a NaN pixel (bloom and AO spread it), nearly always a zero-length normal. `geom.js repairNormals` fixes them as pieces are batched and `perf.js` guards the shader; anything drawn without `splitPrototype`/`compactDynamic` needs good normals of its own.
+- `LOFT` turns its frame with the path, so a profile that folds back down (a bowl, a rim) crosses itself and looks lidded: use `TURN` for anything round.
+- Wall slabs, floors and anything that must meet a neighbour stay sharp `BX`: bevels there leave seams.
+- Metals are only about half metallic (`materials.js`): the scene's reflections are dim, and full metal goes black.
+- `environment.js` scatters `nature.js` by the thousand. Only `catalog.js` may pass `fine`; keep the plain versions near pine 200, oak 700, dead tree 250, boulder 180 triangles.
+- Flames batch by geometry + material uuid, so every flame must use the shared shapes in `models.js flame()`; a flame with its own geometry becomes its own draw call.

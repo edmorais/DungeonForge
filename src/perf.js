@@ -3,6 +3,13 @@ import * as THREE from 'three';
 // GPU savings that leave every picture exactly as it was.
 // Imported before anything builds a material, so every shader is compiled with these chunks.
 
+// Smooth normals can also cancel out half way across a triangle. Dividing by that zero length gives
+// NaN, which bloom and ambient occlusion spread over the whole picture as black flashes.
+THREE.ShaderChunk.normal_fragment_begin = THREE.ShaderChunk.normal_fragment_begin.replace(
+  'vec3 normal = normalize( vNormal );',
+  'vec3 normal = dot( vNormal, vNormal ) > 1e-10 ? normalize( vNormal ) : vec3( 0.0, 0.0, 1.0 );',
+);
+
 // 1. Point lights: three.js shades every pixel with every point light in the pool, even where a
 //    light's range ends long before the pixel. Beyond its range a light's colour is exactly zero, so
 //    its shadow lookup and its full specular/diffuse BRDF add nothing. Skipping them with a branch

@@ -93,12 +93,12 @@ function rectAt(rects, u, v) {
 }
 
 // Wrapping voronoi points
-function voronoiPts(rand, n) {
+export function voronoiPts(rand, n) {
   const pts = [];
   for (let k = 0; k < n; k++) pts.push([rand(), rand(), rand()]);
   return pts;
 }
-function voronoi(pts, u, v) {
+export function voronoi(pts, u, v) {
   let d1 = 9, d2 = 9, best = null;
   for (const p of pts) {
     let dx = Math.abs(u - p[0]); dx = Math.min(dx, 1 - dx);

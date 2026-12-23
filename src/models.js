@@ -5,6 +5,12 @@ import { G, add, BX, CY, SP, CO, TO, LA, ICO, extrudeWall, dyn, noShadow } from 
 import { table } from './furniture.js';
 // the everyday furniture is modelled in furniture.js
 export { table, roundTable, chair, bench, bed, bookshelf, throne } from './furniture.js';
+// free-standing things are in props.js, trees, plants and rocks in nature.js
+export { brazier, candelabra, candles, chandelier, campfire, lanternPost, barrel, crates, weaponRack, cauldron, anvil, lectern, altar, well, fountain, sarcophagus, statue, pillar, cage, tent, bedroll, hayBale, banner, shieldTrophy, cobweb, skullAt, bones, chest, coinPile, gems, potions, hoard, crownPedestal, swordInStone, idol, urn, gravestone, ruinedColumn } from './props.js';
+export { oak, pine, deadTree, palm, cactus, boulder, rocks, bush, standingStone, redMushrooms, glowShrooms, reeds, flowers, crystalCluster, stump, logPile } from './nature.js';
+import { RB, LOFT, TURN } from './sculpt.js';
+import { column, stoneKnight, skullAt } from './props.js';
+import { hedgeLeaves, ROCK } from './nature.js';
 
 const H = CELL / 2;
 const PI = Math.PI;
@@ -13,10 +19,11 @@ const PI = Math.PI;
 const LIP = 0.03;
 
 // ---------- shared bits ----------
-// Every flame shares these two cones and takes its size from the mesh scale, so world.js can
+// Every flame shares these two shapes and takes its size from the mesh scale, so world.js can
 // draw all flames of one colour as a single instanced batch (it groups by geometry and material).
-const FLAME_OUTER = CO(0.22, 0.75, 8);
-const FLAME_CORE = CO(0.11, 0.42, 6);
+const tongue = (r, h, seg, lean) => LA([[0, -0.5], [0.62, -0.44], [0.95, -0.27], [0.92, -0.08], [0.6, 0.14], [0.27, 0.33], [0, 0.56]].map(([x, y]) => [x * r, y * h]), seg).applyMatrix4(new THREE.Matrix4().makeShear(0, lean, 0, 0, 0, 0));
+const FLAME_OUTER = tongue(0.22, 0.75, 8, 0);
+const FLAME_CORE = tongue(0.12, 0.42, 6, 0);
 export function flame(scale = 1, kind = 'flame') {
   const f = dyn(G(), { flame: true });
   const outer = add(f, FLAME_OUTER, kind === 'blue' ? 'blueFlame' : kind === 'green' ? 'greenFlame' : 'flame', 0, 0.36 * scale, 0);
@@ -26,8 +33,9 @@ export function flame(scale = 1, kind = 'flame') {
   return noShadow(f);
 }
 
-function candle(parent, x, y, z, h = 0.5, r = 0.07) {
-  add(parent, CY(r, r, h, 8), 'wax', x, y + h / 2, z);
+export function candle(parent, x, y, z, h = 0.5, r = 0.07) {
+  add(parent, TURN([[r * 1.3, 0], [r * 1.05, h * 0.08], [r, h * 0.9], [r * 1.08, h * 0.97], [r * 0.9, h], [0.01, h - r * 0.3]], 9), 'wax', x, y, z);
+  for (let k = 0; k < 3; k++) { const a = k * 2.3 + x * 5; add(parent, LOFT([[0, h * 0.97, 0, r * 0.22], [0, h * (0.8 - k * 0.15), 0, r * 0.26], [0, h * (0.72 - k * 0.16), 0, r * 0.06]], 5, 1), 'wax', x + Math.cos(a) * r * 0.98, y, z + Math.sin(a) * r * 0.98); }
   const f = flame(0.35);
   f.position.set(x, y + h, z);
   parent.add(f);
@@ -126,8 +134,8 @@ export function crumbledWall() {
   add(g, BX(2.4, 2.0, 0.8), clipMat('stoneWall'), -1.3, 3.2, 0);
   add(g, BX(1.2, 1.2, 0.8), clipMat('stoneWall'), -1.9, 4.8, 0);
   add(g, BX(0.9, 0.8, 0.8), clipMat('stoneWall'), 1.6, 2.6, 0);
-  add(g, ICO(0.4, 0, 0.3, 3), 'rock', 0.9, 0.3, 0.8);
-  add(g, ICO(0.3, 0, 0.3, 4), 'rock', 0.3, 0.2, 0.9);
+  add(g, ROCK(0.45, 1, 3), 'stone', 0.9, 0.3, 0.8);
+  add(g, ROCK(0.33, 1, 4), 'stone', 0.3, 0.2, 0.9);
   return g;
 }
 
@@ -142,6 +150,7 @@ export function woodFence() {
 export function hedgeWall() {
   const g = G();
   add(g, BX(CELL, 5, 1.6), clipMat('hedge'), 0, 2.5, 0);
+  hedgeLeaves(g, clipMat('darkLeaf'), CELL, 5, 1.6);
   return g;
 }
 
@@ -341,57 +350,6 @@ export function wallTorch() {
   return g;
 }
 
-export function brazier(kind = 'flame') {
-  const g = G();
-  for (let k = 0; k < 3; k++) {
-    const a = (k / 3) * PI * 2;
-    add(g, CY(0.05, 0.05, 3.0, 6), 'blackIron', Math.cos(a) * 0.45, 1.4, Math.sin(a) * 0.45, Math.sin(a) * 0.22, 0, -Math.cos(a) * 0.22);
-  }
-  add(g, LA([[0.05, 0], [0.55, 0.15], [0.8, 0.5], [0.85, 0.6], [0.75, 0.6], [0.5, 0.25], [0.0, 0.2]]), 'blackIron', 0, 2.6, 0);
-  add(g, SP(0.45, 8, 4), 'ember', 0, 2.95, 0).scale.y = 0.3;
-  const f = flame(1.7, kind);
-  f.position.set(0, 3.0, 0);
-  g.add(f);
-  return g;
-}
-
-export function candelabra() {
-  const g = G();
-  add(g, LA([[0.0, 0], [0.5, 0], [0.45, 0.1], [0.12, 0.3], [0.06, 0.5], [0.06, 4.3], [0.0, 4.3]]), 'brass', 0, 0, 0);
-  add(g, TO(0.55, 0.04, 6, 16, PI), 'brass', 0, 4.3, 0, 0, 0, 0);
-  for (const x of [-0.55, 0, 0.55]) {
-    add(g, CY(0.12, 0.08, 0.12, 8), 'brass', x, x === 0 ? 4.9 : 4.36, 0);
-    candle(g, x, x === 0 ? 4.96 : 4.42, 0, 0.55);
-  }
-  add(g, CY(0.05, 0.05, 0.6, 6), 'brass', 0, 4.6, 0);
-  return g;
-}
-
-export function candles() {
-  const g = G();
-  add(g, CY(0.45, 0.5, 0.06, 12), 'brass', 0, 0.03, 0);
-  candle(g, 0, 0.06, 0, 0.6, 0.08);
-  candle(g, 0.22, 0.06, 0.15, 0.4, 0.07);
-  candle(g, -0.2, 0.06, 0.12, 0.3, 0.07);
-  add(g, SP(0.08, 6, 4), 'wax', 0.05, 0.08, -0.25).scale.y = 0.4;
-  return g;
-}
-
-export function chandelier() {
-  const g = G();
-  const y = 7.6;
-  add(g, CY(0.04, 0.04, WALL_H - y, 4), 'blackIron', 0, (WALL_H + y) / 2, 0);
-  add(g, TO(1.1, 0.07, 6, 24), 'blackIron', 0, y, 0, PI / 2, 0, 0);
-  add(g, TO(0.4, 0.05, 6, 16), 'blackIron', 0, y - 0.4, 0, PI / 2, 0, 0);
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * PI * 2;
-    const x = Math.cos(a) * 1.1, z = Math.sin(a) * 1.1;
-    add(g, CY(0.1, 0.06, 0.1, 6), 'blackIron', x, y + 0.08, z);
-    candle(g, x, y + 0.12, z, 0.45);
-  }
-  return g;
-}
-
 export function hangingLantern() {
   const g = G();
   const y = 6.6;
@@ -400,242 +358,29 @@ export function hangingLantern() {
   return g;
 }
 
-function lantern(g, x, y, z) {
-  add(g, CY(0.3, 0.3, 0.08, 6), 'blackIron', x, y, z);
-  add(g, CY(0.05, 0.32, 0.35, 6), 'blackIron', x, y + 1.05, z);
-  add(g, TO(0.12, 0.025, 4, 10), 'blackIron', x, y + 1.3, z);
+export function lantern(g, x, y, z) {
+  add(g, TURN([[0.3, -0.05], [0.33, 0], [0.33, 0.05], [0.26, 0.09], [0.01, 0.09]], 12), 'blackIron', x, y, z);
+  add(g, TURN([[0.27, 0.88], [0.36, 0.9], [0.35, 0.95], [0.2, 1.08], [0.13, 1.12], [0.13, 1.2], [0.05, 1.26], [0.02, 1.28]], 12), 'blackIron', x, y, z);
+  add(g, TO(0.1, 0.022, 5, 12), 'blackIron', x, y + 1.36, z);
   for (let k = 0; k < 6; k++) {
     const a = (k / 6) * PI * 2;
-    add(g, CY(0.025, 0.025, 0.85, 4), 'blackIron', x + Math.cos(a) * 0.27, y + 0.45, z + Math.sin(a) * 0.27);
+    add(g, CY(0.022, 0.022, 0.85, 5), 'blackIron', x + Math.cos(a) * 0.28, y + 0.47, z + Math.sin(a) * 0.28);
   }
-  const gl = add(g, CY(0.25, 0.25, 0.8, 6), 'glass', x, y + 0.45, z);
+  for (const q of [0.33, 0.62]) add(g, TO(0.28, 0.014, 4, 18), 'blackIron', x, y + q, z, PI / 2, 0, 0);
+  const gl = add(g, CY(0.25, 0.25, 0.8, 12), 'glass', x, y + 0.48, z);
   gl.userData.noShadow = true;
+  add(g, CY(0.07, 0.08, 0.14, 8), 'wax', x, y + 0.15, z);
   const f = flame(0.5);
   f.position.set(x, y + 0.2, z);
   g.add(f);
 }
 
-export function lanternPost() {
-  const g = G();
-  add(g, BX(0.4, 7.5, 0.4), 'darkWood', 0, 3.75, 0);
-  add(g, BX(1.6, 0.25, 0.25), 'darkWood', 0.6, 7.3, 0);
-  add(g, BX(0.18, 1.2, 0.18), 'darkWood', 0.2, 6.6, 0, 0, 0, 0.8);
-  add(g, CY(0.02, 0.02, 0.4, 4), 'blackIron', 1.15, 7.0, 0);
-  lantern(g, 1.15, 5.55, 0);
-  add(g, ICO(0.5, 0, 0.3, 2), 'rock', 0.1, 0.15, 0.1).scale.y = 0.5;
-  return g;
-}
-
-export function campfire() {
-  const g = G();
-  for (let k = 0; k < 9; k++) {
-    const a = (k / 9) * PI * 2;
-    add(g, ICO(0.28, 0, 0.3, k + 1), 'rock', Math.cos(a) * 1.0, 0.15, Math.sin(a) * 1.0).scale.y = 0.65;
-  }
-  for (let k = 0; k < 4; k++) {
-    const a = (k / 4) * PI * 2 + 0.4;
-    add(g, CY(0.12, 0.14, 1.6, 6), 'log', Math.cos(a) * 0.3, 0.35, Math.sin(a) * 0.3, 0, -a, PI / 2 - 0.35).rotation.order = 'YXZ';
-  }
-  add(g, SP(0.5, 8, 4), 'ember', 0, 0.1, 0).scale.y = 0.3;
-  const f = flame(1.6);
-  f.position.set(0, 0.2, 0);
-  g.add(f);
-  return g;
-}
-
-export function crystalCluster(m = 'crystal') {
-  const g = G();
-  const rand = mulberry(m.length * 13);
-  add(g, ICO(0.6, 0, 0.3, 5), 'darkStone', 0, 0.1, 0).scale.y = 0.4;
-  for (let k = 0; k < 7; k++) {
-    const h = 1 + rand() * 2.4;
-    const c = add(g, CY(0.0, 0.22 + rand() * 0.12, h, 6), m, (rand() - 0.5) * 0.9, h / 2, (rand() - 0.5) * 0.9);
-    c.rotation.set((rand() - 0.5) * 0.7, rand() * 3, (rand() - 0.5) * 0.7);
-  }
-  return g;
-}
-
-export function glowShrooms() {
-  const g = G();
-  const rand = mulberry(77);
-  for (let k = 0; k < 9; k++) {
-    const x = (rand() - 0.5) * 2.2, z = (rand() - 0.5) * 2.2, h = 0.3 + rand() * 1.4, r = 0.18 + rand() * 0.45;
-    add(g, CY(0.05 + r * 0.15, 0.08 + r * 0.2, h, 6), 'bone', x, h / 2, z);
-    const cap = add(g, SP(r, 10, 6, 0), 'mushroomGlow', x, h, z);
-    cap.scale.y = 0.45;
-  }
-  return g;
-}
-
 // ======================= FURNITURE =======================
-export function barrel() {
-  const g = G();
-  add(g, LA([[0, 0], [0.75, 0], [0.92, 0.9], [0.95, 1.6], [0.92, 2.3], [0.75, 3.1], [0, 3.1]], 14), 'wood', 0, 0, 0);
-  for (const y of [0.35, 1.0, 2.1, 2.75]) {
-    const r = y < 0.6 || y > 2.6 ? 0.82 : 0.95;
-    add(g, TO(r, 0.05, 4, 20), 'blackIron', 0, y, 0, PI / 2, 0, 0);
-  }
-  add(g, CY(0.72, 0.72, 0.04, 14), 'darkWood', 0, 3.1, 0);
-  return g;
-}
-
-export function crates() {
-  const g = G();
-  const crate = (s, x, y, z, r) => {
-    const c = G();
-    add(c, BX(s, s, s, 2), 'wood', 0, s / 2, 0);
-    for (const a of [-1, 1]) for (const b of [-1, 1]) add(c, BX(0.12, s + 0.06, 0.12), 'darkWood', a * (s / 2 - 0.03), s / 2, b * (s / 2 - 0.03));
-    add(c, BX(s * 1.3, 0.14, 0.08), 'darkWood', 0, s / 2, s / 2 + 0.02, 0, 0, Math.PI / 4);
-    c.position.set(x, y, z);
-    c.rotation.y = r;
-    g.add(c);
-  };
-  crate(1.9, -0.25, 0, 0.1, 0.1);
-  crate(1.3, 0.3, 1.9, 0.0, -0.3);
-  return g;
-}
-
-export function altar() {
-  const g = G();
-  add(g, BX(5.2, 0.4, 2.4), 'darkStone', 0, 0.2, 0);
-  add(g, BX(4.6, 2.6, 1.8), 'paleStone', 0, 1.7, 0);
-  add(g, BX(5.0, 0.3, 2.2), 'paleStone', 0, 3.15, 0);
-  add(g, BX(1.2, 0.04, 2.3), 'redCloth', 0, 3.31, 0);
-  add(g, BX(1.2, 1.4, 0.03), 'redCloth', 0, 2.6, 1.13);
-  add(g, ICO(0.35, 1, 0.05, 1), 'runeGlow', 0, 2.0, 0.92).scale.set(1, 1, 0.1);
-  candle(g, -2.0, 3.3, 0, 0.7);
-  candle(g, 2.0, 3.3, 0, 0.7);
-  candle(g, -1.6, 3.3, 0.5, 0.4);
-  candle(g, 1.6, 3.3, -0.4, 0.5);
-  add(g, LA([[0, 0], [0.3, 0.05], [0.35, 0.3], [0.08, 0.4], [0.08, 0.7], [0.3, 0.75], [0.35, 1.0], [0, 1.0]], 12), 'gold', 0.6, 3.3, -0.3);
-  return g;
-}
-
-export function weaponRack() {
-  const g = G();
-  const z = -H + WALL_T / 2 + 0.4;
-  for (const x of [-1.2, 1.2]) add(g, BX(0.2, 5.5, 0.3), 'darkWood', x, 2.75, z);
-  add(g, BX(2.6, 0.2, 0.6), 'darkWood', 0, 0.5, z + 0.1);
-  add(g, BX(2.6, 0.2, 0.3), 'darkWood', 0, 4.6, z);
-  const sword = (x, r) => {
-    const s = G();
-    add(s, BX(0.18, 3.2, 0.04), 'steel', 0, 2.3, 0);
-    add(s, BX(0.8, 0.12, 0.12), 'brass', 0, 0.65, 0);
-    add(s, CY(0.06, 0.06, 0.6, 6), 'darkWood', 0, 0.3, 0);
-    add(s, SP(0.1, 6, 4), 'brass', 0, 0, 0);
-    s.position.set(x, 0.6, z + 0.25);
-    s.rotation.z = r;
-    g.add(s);
-  };
-  sword(-0.7, 0.05); sword(-0.2, -0.05);
-  add(g, CY(0.05, 0.05, 5.4, 6), 'darkWood', 0.35, 2.9, z + 0.25);
-  add(g, CO(0.12, 0.6, 4), 'steel', 0.35, 5.9, z + 0.25);
-  const axe = G();
-  add(axe, CY(0.06, 0.06, 4.3, 6), 'darkWood', 0, 2.35, 0); // the haft stands above the head
-  add(axe, BX(0.7, 0.8, 0.06), 'steel', 0.33, 3.8, 0);
-  axe.position.set(0.85, 0.5, z + 0.25);
-  g.add(axe);
-  return g;
-}
-
-export function cauldron() {
-  const g = G();
-  for (let k = 0; k < 3; k++) {
-    const a = (k / 3) * PI * 2;
-    add(g, CY(0.08, 0.1, 1.4, 6), 'log', Math.cos(a) * 0.35, 0.2, Math.sin(a) * 0.35, 0, -a, PI / 2 - 0.2).rotation.order = 'YXZ';
-  }
-  add(g, SP(0.35, 8, 4), 'ember', 0, 0.15, 0).scale.y = 0.4;
-  add(g, LA([[0.0, 0.0], [0.6, 0.05], [1.0, 0.5], [1.05, 1.0], [0.9, 1.45], [0.95, 1.55], [0.85, 1.55], [0.8, 1.45], [0.0, 1.4]], 16), 'blackIron', 0, 0.55, 0);
-  add(g, CY(0.82, 0.82, 0.05, 16), 'cauldronBrew', 0, 1.95, 0);
-  for (let k = 0; k < 3; k++) {
-    const a = (k / 3) * PI * 2;
-    add(g, BX(0.12, 0.6, 0.12), 'blackIron', Math.cos(a) * 0.6, 0.35, Math.sin(a) * 0.6);
-  }
-  const bub = dyn(G(), { bubble: true });
-  for (let k = 0; k < 4; k++) add(bub, SP(0.1 + k * 0.03, 6, 4), 'cauldronBrew', Math.cos(k * 2) * 0.4, 0, Math.sin(k * 2) * 0.4);
-  bub.position.y = 2.0;
-  noShadow(bub);
-  g.add(bub);
-  return g;
-}
-
-export function anvil() {
-  const g = G();
-  add(g, CY(0.6, 0.7, 1.4, 10), 'log', 0, 0.7, 0);
-  add(g, BX(0.5, 0.6, 0.4), 'blackIron', 0, 1.7, 0);
-  add(g, BX(1.6, 0.4, 0.6), 'blackIron', 0, 2.2, 0);
-  add(g, CO(0.3, 0.9, 6), 'blackIron', 1.2, 2.2, 0, 0, 0, -PI / 2);
-  add(g, BX(0.15, 0.6, 0.12), 'darkWood', -0.4, 2.7, 0.15, 0, 0, 0.4);
-  add(g, BX(0.35, 0.18, 0.18), 'blackIron', -0.55, 2.95, 0.15, 0, 0, 0.4);
-  return g;
-}
-
-export function banner(m = 'redCloth') {
-  const g = G();
-  const z = -H + WALL_T / 2 + 0.08;
-  add(g, CY(0.06, 0.06, 2.4, 6), 'brass', 0, 8.6, z + 0.05, 0, 0, PI / 2);
-  for (const x of [-1.2, 1.2]) add(g, SP(0.1, 6, 4), 'brass', x, 8.6, z + 0.05);
-  const s = new THREE.Shape();
-  s.moveTo(-0.95, 0); s.lineTo(0.95, 0); s.lineTo(0.95, -5.0); s.lineTo(0, -4.3); s.lineTo(-0.95, -5.0); s.lineTo(-0.95, 0);
-  add(g, new THREE.ShapeGeometry(s), m, 0, 8.6, z + 0.12);
-  const emb = new THREE.Shape();
-  emb.moveTo(0, 0.6); emb.lineTo(0.5, 0.15); emb.lineTo(0.35, -0.5); emb.lineTo(0, -0.75); emb.lineTo(-0.35, -0.5); emb.lineTo(-0.5, 0.15); emb.lineTo(0, 0.6);
-  add(g, new THREE.ShapeGeometry(emb), 'gold', 0, 6.6, z + 0.14);
-  add(g, BX(1.9, 0.1, 0.02), 'gold', 0, 8.3, z + 0.14);
-  return g;
-}
-
-export function shieldTrophy() {
-  const g = G();
-  const z = -H + WALL_T / 2 + 0.15;
-  for (const s of [-1, 1]) {
-    const sw = G();
-    add(sw, BX(0.15, 3.0, 0.04), 'steel', 0, 0, 0);
-    add(sw, BX(0.7, 0.1, 0.1), 'brass', 0, -1.4, 0);
-    add(sw, CY(0.05, 0.05, 0.5, 6), 'darkWood', 0, -1.7, 0);
-    sw.position.set(0, 6.2, z);
-    sw.rotation.z = s * 0.75;
-    g.add(sw);
-  }
-  const sh = new THREE.Shape();
-  sh.moveTo(-0.85, 0.9); sh.lineTo(0.85, 0.9); sh.lineTo(0.85, 0.0); sh.quadraticCurveTo(0.8, -0.9, 0, -1.3); sh.quadraticCurveTo(-0.8, -0.9, -0.85, 0.0); sh.lineTo(-0.85, 0.9);
-  const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.15, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.05, bevelSegments: 1 });
-  add(g, geo, 'blueCloth', 0, 6.2, z + 0.05);
-  add(g, BX(0.18, 2.0, 0.05), 'gold', 0, 6.1, z + 0.28);
-  add(g, BX(1.5, 0.18, 0.05), 'gold', 0, 6.5, z + 0.28);
-  return g;
-}
-
 export function rug() {
   const g = G();
   const geo = new THREE.BoxGeometry(2 * CELL - 0.5, 0.05, 3 * CELL - 0.6);
   add(g, geo, 'rug', 0, 0.03, 0);
   for (const z of [-1, 1]) for (let k = 0; k < 10; k++) add(g, BX(0.05, 0.02, 0.35), 'linen', -2.4 + k * 0.53, 0.03, z * (4.2 + 0.18));
-  return g;
-}
-
-export function statue() {
-  const g = G();
-  add(g, BX(2.4, 1.2, 2.4), 'darkStone', 0, 0.6, 0);
-  add(g, BX(2.0, 0.25, 2.0), 'paleStone', 0, 1.3, 0);
-  const body = LA([[0, 0], [0.75, 0], [0.7, 1.2], [0.55, 2.6], [0.62, 3.4], [0.5, 3.9], [0.22, 4.1], [0, 4.1]], 14);
-  add(g, body, 'paleStone', 0, 1.4, 0);
-  add(g, SP(0.35, 12, 8), 'paleStone', 0, 5.8, 0);
-  add(g, CY(0.36, 0.42, 0.45, 10), 'paleStone', 0, 5.9, 0);
-  add(g, BX(0.18, 3.6, 0.1), 'paleStone', 0, 3.3, 0.7);
-  add(g, BX(1.0, 0.15, 0.2), 'paleStone', 0, 5.0, 0.7);
-  for (const x of [-0.6, 0.6]) add(g, CY(0.14, 0.14, 1.6, 6), 'paleStone', x * 0.6, 4.4, 0.45, 0.5, 0, -x * 0.2);
-  return g;
-}
-
-export function pillar() {
-  const g = G();
-  add(g, BX(2.2, 0.5, 2.2), 'paleStone', 0, 0.25, 0);
-  add(g, CY(0.9, 0.95, 0.4, 16), 'paleStone', 0, 0.7, 0);
-  const shaft = CY(0.72, 0.8, WALL_H - 1.9, 16, 1);
-  add(g, shaft, 'paleStone', 0, WALL_H / 2 - 0.05, 0);
-  add(g, CY(0.95, 0.75, 0.5, 16), 'paleStone', 0, WALL_H - 0.95, 0);
-  add(g, BX(2.2, 0.45, 2.2), 'paleStone', 0, WALL_H - 0.45, 0);
   return g;
 }
 
@@ -656,131 +401,15 @@ export function trapdoor() {
   return g;
 }
 
-export function well() {
-  const g = G();
-  add(g, LA([[1.05, 0], [1.1, 0.2], [1.1, 2.4], [1.2, 2.5], [1.2, 2.7], [0.85, 2.7], [0.85, 0.3], [0, 0.3]], 18), 'stone', 0, 0, 0);
-  add(g, CY(0.85, 0.85, 0.02, 16), 'pitBlack', 0, 2.2, 0);
-  for (const x of [-1.05, 1.05]) add(g, BX(0.22, 5.2, 0.22), 'darkWood', x, 2.6, 0);
-  add(g, CY(0.1, 0.1, 2.3, 6), 'darkWood', 0, 4.2, 0, 0, 0, PI / 2);
-  add(g, CY(0.02, 0.02, 1.2, 4), 'rope', 0, 3.5, 0);
-  add(g, CY(0.22, 0.18, 0.4, 8), 'wood', 0, 2.8, 0);
-  const roof = G();
-  add(roof, BX(3.0, 0.12, 1.6), 'planks', 0, 0, 0.55, 0.65, 0, 0);
-  add(roof, BX(3.0, 0.12, 1.6), 'planks', 0, 0, -0.55, -0.65, 0, 0);
-  roof.position.y = 5.4;
-  g.add(roof);
-  return g;
-}
-
-export function fountain() {
-  const g = G();
-  add(g, LA([[2.7, 0], [2.8, 0.1], [2.8, 1.3], [2.95, 1.4], [2.95, 1.6], [2.5, 1.6], [2.5, 0.25], [0, 0.25]], 28), 'paleStone', 0, 0, 0);
-  const w = add(g, CY(2.5, 2.5, 0.04, 28), 'water', 0, 1.25, 0);
-  w.userData.noShadow = true;
-  add(g, LA([[0.5, 0], [0.35, 1.5], [0.25, 2.5], [1.1, 2.6], [1.15, 2.85], [0.2, 2.85], [0.16, 3.8], [0.6, 3.9], [0.62, 4.05], [0.1, 4.05], [0.1, 4.6], [0.25, 4.8], [0, 5.0]], 20), 'paleStone', 0, 0.25, 0);
-  const s = dyn(G(), { spout: true });
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * PI * 2;
-    const st = add(s, CY(0.02, 0.04, 1.4, 4), 'water', Math.cos(a) * 1.05, 2.43, Math.sin(a) * 1.05);
-    st.userData.noShadow = true;
-  }
-  g.add(noShadow(s));
-  return g;
-}
-
-export function sarcophagus() {
-  const g = G();
-  add(g, BX(2.5, 2.4, 5.6), 'darkStone', 0, 1.2, 0);
-  add(g, BX(2.7, 0.35, 5.8), 'paleStone', 0, 2.55, 0);
-  const fig = G();
-  add(fig, LA([[0, 0], [0.55, 0], [0.5, 2.6], [0.35, 3.2], [0, 3.3]], 10), 'paleStone', 0, 0, 0);
-  add(fig, SP(0.3, 10, 8), 'paleStone', 0, 3.6, 0);
-  fig.rotation.x = PI / 2;
-  fig.position.set(0, 2.85, 2.0);
-  fig.scale.set(1, 1, 0.45);
-  g.add(fig);
-  add(g, BX(0.12, 2.2, 0.1), 'paleStone', 0, 2.95, -0.2, PI / 2, 0, 0);
-  return g;
-}
-
-export function cage() {
-  const g = G();
-  add(g, CY(1.2, 1.2, 0.15, 12), 'blackIron', 0, 0.08, 0);
-  add(g, CY(1.2, 1.2, 0.12, 12), 'blackIron', 0, 6, 0);
-  add(g, CO(1.25, 1.0, 12), 'blackIron', 0, 6.55, 0);
-  for (let k = 0; k < 14; k++) {
-    const a = (k / 14) * PI * 2;
-    add(g, CY(0.04, 0.04, 6, 4), 'blackIron', Math.cos(a) * 1.15, 3, Math.sin(a) * 1.15);
-  }
-  add(g, TO(1.15, 0.05, 4, 20), 'blackIron', 0, 3, 0, PI / 2, 0, 0);
-  skullAt(g, 0.3, 0.2, 0.2, 0.9);
-  add(g, CY(0.05, 0.05, 1.3, 5), 'bone', -0.3, 0.2, -0.2, 0, 0.7, PI / 2);
-  return g;
-}
-
-export function tent() {
-  const g = G();
-  const shape = new THREE.Shape();
-  shape.moveTo(-2.6, 0); shape.lineTo(0, 4.6); shape.lineTo(2.6, 0); shape.lineTo(-2.6, 0);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: 5.2, bevelEnabled: false });
-  geo.translate(0, 0, -2.6);
-  const uv = geo.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 3, uv.getY(i) / 3);
-  add(g, geo, 'canvas', 0, 0, 0);
-  add(g, new THREE.ShapeGeometry((() => { const s = new THREE.Shape(); s.moveTo(-0.9, 0); s.lineTo(0, 2.6); s.lineTo(0.9, 0); s.lineTo(-0.9, 0); return s; })()), 'pitBlack', 0, 0, 2.62);
-  add(g, CY(0.08, 0.08, 5.2, 6), 'darkWood', 0, 2.6, 2.75);
-  add(g, CY(0.08, 0.08, 5.2, 6), 'darkWood', 0, 2.6, -2.75);
-  return g;
-}
-
-export function skullAt(g, x, y, z, s = 1) {
-  const k = G();
-  add(k, SP(0.22, 10, 8), 'bone', 0, 0.2, 0);
-  add(k, BX(0.24, 0.16, 0.2), 'bone', 0, 0.06, 0.08);
-  add(k, SP(0.05, 6, 4), 'pitBlack', -0.08, 0.2, 0.18);
-  add(k, SP(0.05, 6, 4), 'pitBlack', 0.08, 0.2, 0.18);
-  k.position.set(x, y - 0.05, z);
-  k.scale.setScalar(s);
-  k.rotation.y = x;
-  g.add(k);
-}
-
-export function bones() {
-  const g = G();
-  skullAt(g, 0.2, 0, 0.3, 1.1);
-  const rand = mulberry(3);
-  for (let k = 0; k < 6; k++) {
-    const b = add(g, CY(0.05, 0.05, 0.7 + rand() * 0.6, 5), 'bone', (rand() - 0.5) * 1.8, 0.06, (rand() - 0.5) * 1.8, PI / 2, rand() * 3, 0);
-    b.rotation.order = 'YXZ';
-  }
-  add(g, TO(0.3, 0.04, 4, 10, PI), 'bone', -0.6, 0.06, -0.4, -PI / 2, 0, 0.4);
-  return g;
-}
-
-export function cobweb() {
-  const g = G();
-  const web = G();
-  const s = new THREE.Shape();
-  s.moveTo(0, 0); s.lineTo(1.8, 0); s.quadraticCurveTo(0.8, -0.8, 0, -1.8); s.lineTo(0, 0);
-  add(web, new THREE.ShapeGeometry(s), 'web', 0, 0, 0);
-  web.position.set(-H + WALL_T / 2 + 0.02, WALL_H - 0.05, -H + WALL_T / 2 + 0.02);
-  web.rotation.set(0, PI / 4, 0);
-  const inner = web.children[0];
-  inner.rotation.set(0, 0, 0);
-  web.lookAt(0, WALL_H - 1.2, 0);
-  noShadow(web);
-  g.add(web);
-  return g;
-}
-
 // The spikes are one moving part: up in the editor, below the plate in walk mode until sprung.
 export function spikeTrap() {
   const g = G();
-  add(g, BX(2.6, 0.12, 2.6), 'blackIron', 0, 0.06, 0);
+  add(g, RB(2.6, 0.12, 2.6, 0.04), 'darkStone', 0, 0.06, 0);
+  for (const q of [-1, 1]) { add(g, RB(2.7, 0.15, 0.16, 0.03), 'blackIron', 0, 0.075, q * 1.27); add(g, RB(0.16, 0.15, 2.7, 0.03), 'blackIron', q * 1.27, 0.075, 0); }
   const spikes = dyn(G(), { trap: 'spikes' });
   for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) {
     add(g, CY(0.1, 0.1, 0.02, 6), 'pitBlack', -1.0 + a * 0.5, 0.125, -1.0 + b * 0.5);
-    add(spikes, CO(0.08, 0.5, 4), 'steel', -1.0 + a * 0.5, 0.35, -1.0 + b * 0.5);
+    add(spikes, CO(0.075, 0.5, 6), 'steel', -1.0 + a * 0.5, 0.35, -1.0 + b * 0.5);
   }
   g.add(spikes);
   return g;
@@ -814,10 +443,11 @@ export function fireRune() {
 export function keyItem() {
   const root = G();
   const g = dyn(G(), { pickup: true, hover: true }); // in walk mode it turns slowly above the floor
-  add(g, TO(0.2, 0.05, 6, 14), 'gold', -0.35, 0.06, 0, PI / 2, 0, 0);
-  add(g, BX(0.75, 0.07, 0.07), 'gold', 0.2, 0.06, 0);
-  add(g, BX(0.07, 0.07, 0.2), 'gold', 0.52, 0.06, 0.1);
-  add(g, BX(0.07, 0.07, 0.15), 'gold', 0.36, 0.06, 0.08);
+  // a trefoil bow, a collared shank and a cut bit
+  for (const [x, z] of [[-0.5, 0], [-0.3, -0.17], [-0.3, 0.17]]) add(g, TO(0.13, 0.038, 7, 16), 'gold', x, 0.06, z, PI / 2, 0, 0);
+  add(g, LOFT([[-0.24, 0.06, 0, 0.05], [-0.15, 0.06, 0, 0.075], [-0.08, 0.06, 0, 0.045], [0.5, 0.06, 0, 0.04], [0.56, 0.06, 0, 0.055], [0.6, 0.06, 0, 0.02]], 10, 1), 'gold');
+  add(g, RB(0.24, 0.05, 0.1, 0.012), 'gold', 0.4, 0.06, 0.07);
+  for (const x of [0.31, 0.4, 0.49]) add(g, RB(0.055, 0.05, x === 0.4 ? 0.1 : 0.15, 0.012), 'gold', x, 0.06, 0.16);
   g.rotation.y = 0.5;
   g.scale.setScalar(1.5);
   root.add(g);
@@ -851,385 +481,39 @@ export function exitMark() {
   return g;
 }
 
-export function lectern() {
-  const g = G();
-  add(g, CY(0.6, 0.7, 0.2, 8), 'darkWood', 0, 0.1, 0);
-  add(g, CY(0.15, 0.2, 3.2, 8), 'darkWood', 0, 1.7, 0);
-  add(g, BX(1.6, 0.12, 1.1), 'darkWood', 0, 3.4, 0.1, -0.4, 0, 0);
-  const book = G();
-  add(book, BX(0.75, 0.06, 1.0), 'parchment', -0.38, 0, 0, 0, 0, 0.08);
-  add(book, BX(0.75, 0.06, 1.0), 'parchment', 0.38, 0, 0, 0, 0, -0.08);
-  add(book, BX(1.6, 0.04, 1.05), 'redCloth', 0, -0.05, 0);
-  book.position.set(0, 3.55, 0.15);
-  book.rotation.x = -0.4;
-  g.add(book);
-  add(g, SP(0.12, 8, 6), 'runeGlow', 0.3, 3.75, 0.1);
-  return g;
-}
-
 export function alchemyTable() {
   const g = table(2);
   const y = 2.7;
-  add(g, LA([[0, 0], [0.35, 0.05], [0.4, 0.4], [0.1, 0.7], [0.08, 1.1], [0.12, 1.15], [0, 1.15]], 10), 'glass', -1.8, y, 0.1);
-  add(g, SP(0.33, 10, 8), 'potionGreen', -1.8, y + 0.3, 0.1);
-  add(g, CY(0.15, 0.15, 0.6, 8), 'potionBlue', -0.9, y + 0.3, 0.5);
-  add(g, CY(0.12, 0.12, 0.8, 8), 'potionRed', -0.5, y + 0.4, -0.3);
-  add(g, BX(1.0, 0.1, 0.8), 'parchment', 0.8, y + 0.05, 0.2, 0, 0.3, 0);
-  add(g, SP(0.3, 10, 8), 'bone', 1.9, y + 0.3, -0.2);
-  candle(g, 2.3, y, 0.6, 0.5);
-  add(g, CY(0.06, 0.06, 0.8, 6), 'brass', 0.0, y + 0.4, -0.5);
-  add(g, TO(0.25, 0.03, 4, 12), 'brass', 0.0, y + 0.65, -0.5, PI / 2, 0, 0);
-  return g;
-}
-
-export function bedroll() {
-  const g = G();
-  add(g, BX(2.0, 0.25, 5.0), 'greenCloth', 0, 0.13, 0.3);
-  add(g, CY(0.35, 0.35, 2.0, 10), 'greenCloth', 0, 0.35, -2.4, 0, 0, PI / 2);
-  add(g, BX(1.0, 0.8, 0.6), 'canvas', 0.9, 0.4, -2.4);
-  return g;
-}
-
-export function hayBale() {
-  const g = G();
-  add(g, BX(2.4, 1.4, 1.6, 2), 'straw', 0, 0.7, 0);
-  add(g, BX(2.42, 0.08, 1.62), 'rope', 0.5, 0.7, 0, 0, 0, PI / 2).scale.set(1, 1, 1);
+  // a flask over a burner, dripping through a bent pipe into a beaker
+  for (let k = 0; k < 3; k++) add(g, LOFT([[-1.8 + Math.cos(k * 2.1) * 0.34, y, 0.1 + Math.sin(k * 2.1) * 0.34, 0.025], [-1.8 + Math.cos(k * 2.1) * 0.24, y + 0.42, 0.1 + Math.sin(k * 2.1) * 0.24, 0.025]], 5, 1), 'blackIron');
+  add(g, TO(0.24, 0.025, 5, 16), 'blackIron', -1.8, y + 0.42, 0.1, PI / 2, 0, 0);
+  candle(g, -1.8, y, 0.1, 0.12, 0.09);
+  add(g, TURN([[0.02, 0.42], [0.22, 0.46], [0.34, 0.66], [0.3, 0.84]], 18, 2), 'potionGreen', -1.8, y, 0.1);
+  add(g, TURN([[0.02, 0.4], [0.24, 0.44], [0.37, 0.66], [0.3, 0.92], [0.11, 1.1], [0.09, 1.42], [0.13, 1.45]], 18, 1), 'glass', -1.8, y, 0.1);
+  add(g, LOFT([[-1.8, y + 1.38, 0.1, 0.05], [-1.7, y + 1.62, 0.12, 0.05], [-1.3, y + 1.45, 0.25, 0.04], [-0.95, y + 0.7, 0.42, 0.03]], 8, 4), 'brass');
+  add(g, TURN([[0.02, 0.02], [0.17, 0.02], [0.17, 0.34], [0.02, 0.35]], 14), 'potionBlue', -0.92, y, 0.44);
+  add(g, TURN([[0.19, 0], [0.19, 0.55], [0.21, 0.57]], 14), 'glass', -0.92, y, 0.44);
+  // a rack of tubes
+  for (const h of [0.12, 0.42]) add(g, RB(1.0, 0.05, 0.24, 0.015), 'wood', -0.35, y + h, -0.75);
+  for (const s of [-1, 1]) add(g, RB(0.06, 0.55, 0.26, 0.015), 'wood', -0.35 + s * 0.5, y + 0.28, -0.75);
+  for (let k = 0; k < 4; k++) add(g, TURN([[0.02, 0.1], [0.065, 0.15], [0.065, 0.5 + (k % 2) * 0.12], [0.02, 0.52 + (k % 2) * 0.12]], 9), ['potionRed', 'potionGreen', 'potionBlue', 'potionRed'][k], -0.68 + k * 0.22, y, -0.75);
+  // notes, a mortar, scales, a skull that holds the candle
+  add(g, RB(1.0, 0.03, 0.75, 0.01), 'parchment', 0.65, y + 0.02, 0.5, 0, 0.3, 0);
+  add(g, RB(0.8, 0.03, 0.6, 0.01), 'parchment', 0.9, y + 0.05, 0.35, 0, -0.2, 0);
+  add(g, LOFT([[1.1, y + 0.08, 0.6, 0.004], [1.0, y + 0.3, 0.45, 0.05, 0.01], [0.9, y + 0.62, 0.38, 0.008]], 5, 3), 'linen'); // a quill
+  add(g, TURN([[0.16, 0], [0.17, 0.05], [0.11, 0.1], [0.22, 0.22], [0.26, 0.38], [0.22, 0.38], [0.14, 0.2], [0.02, 0.16]], 16), 'paleStone', 0.2, y, -0.1);
+  add(g, LOFT([[0.15, y + 0.2, -0.1, 0.06], [0.4, y + 0.6, -0.02, 0.035]], 7, 1), 'paleStone');
+  add(g, TURN([[0.24, 0], [0.24, 0.05], [0.06, 0.1], [0.035, 0.2], [0.035, 0.95], [0.06, 1.0], [0.01, 1.08]], 12), 'brass', 1.5, y, -0.6);
+  add(g, LOFT([[1.05, y + 0.92, -0.6, 0.02], [1.5, y + 0.97, -0.6, 0.03], [1.95, y + 0.86, -0.6, 0.02]], 6, 3), 'brass');
+  for (const [x, h] of [[1.05, 0.42], [1.95, 0.36]]) { add(g, TURN([[0.02, 0], [0.13, 0.02], [0.2, 0.07], [0.18, 0.07]], 14), 'brass', x, y + h, -0.6); for (let k = 0; k < 3; k++) add(g, LOFT([[x, y + h + 0.5, -0.6, 0.006], [x + Math.cos(k * 2.1) * 0.18, y + h + 0.07, -0.6 + Math.sin(k * 2.1) * 0.18, 0.006]], 3, 1), 'brass'); }
+  skullAt(g, 1.75, y + 0.03, 0.3, 0.95);
+  candle(g, 1.75, y + 0.48, 0.28, 0.3, 0.07);
+  for (let k = 0; k < 2; k++) add(g, RB(0.95, 0.16, 0.7, 0.025), k ? 'blueCloth' : 'redCloth', 2.9, y + 0.09 + k * 0.17, 0.0, 0, k * 0.35 - 0.1, 0);
   return g;
 }
 
 // ======================= LOOT =======================
-export function chest(ornate = false, mimic = false) {
-  const g = G();
-  const bodyMat = ornate ? 'darkWood' : 'wood';
-  const trim = ornate ? 'gold' : 'blackIron';
-  add(g, BX(2.4, 1.3, 1.6, 2), bodyMat, 0, 0.65, 0);
-  for (const x of [-1.0, 1.0]) add(g, BX(0.16, 1.32, 1.64), trim, x, 0.65, 0);
-  add(g, BX(2.44, 0.14, 1.64), trim, 0, 0.1, 0);
-  if (!mimic) add(g, BX(2.3, 0.15, 1.5), 'gold', 0, 1.25, 0);
-  if (!mimic) for (let k = 0; k < 8; k++) add(g, CY(0.12, 0.12, 0.04, 8), 'gold', -0.8 + k * 0.23, 1.33 + (k % 2) * 0.03, (k % 3) * 0.3 - 0.3, 0.3, 0, 0.2 * k);
-  const lid = dyn(G(), { lid: true, mimic });
-  lid.position.set(0, 1.3, -0.8);
-  const lidBody = G();
-  const dome = (r, len) => {
-    const geo = new THREE.CylinderGeometry(r, r, len, 14, 1, false, 0, PI);
-    geo.rotateZ(PI / 2);
-    geo.scale(1, 0.55, 1);
-    return geo;
-  };
-  add(lidBody, dome(0.8, 2.4), bodyMat, 0, 0, 0.8);
-  for (const x of [-1.0, 1.0]) add(lidBody, dome(0.83, 0.16), trim, x, 0, 0.8);
-  add(lidBody, BX(0.3, 0.4, 0.1), trim, 0, -0.05, 1.62);
-  if (ornate) add(lidBody, SP(0.12, 8, 6), 'ruby', 0, 0.15, 1.65);
-  if (mimic) {
-    for (let k = 0; k < 9; k++) add(lidBody, CO(0.08, 0.35, 4), 'teeth', -1.0 + k * 0.25, -0.12, 1.5, PI, 0, 0);
-    add(lidBody, BX(0.6, 0.08, 1.2), 'mimicTongue', 0, -0.2, 0.9);
-  }
-  lid.add(lidBody);
-  g.add(lid);
-  if (mimic) for (let k = 0; k < 9; k++) add(g, CO(0.08, 0.3, 4), 'teeth', -1.0 + k * 0.25, 1.42, 0.7);
-  return g;
-}
-
-export function coinPile() {
-  const g = G();
-  add(g, LA([[0, 0], [0.9, 0], [0.7, 0.2], [0.3, 0.45], [0, 0.5]], 14), 'gold', 0, 0, 0);
-  const rand = mulberry(5);
-  for (let k = 0; k < 14; k++) add(g, CY(0.12, 0.12, 0.03, 8), 'gold', (rand() - 0.5) * 1.8, 0.03 + rand() * 0.25, (rand() - 0.5) * 1.8, rand(), 0, rand());
-  return g;
-}
-
-export function gems() {
-  const g = G();
-  const m = ['ruby', 'emerald', 'sapphire', 'amethyst'];
-  const rand = mulberry(8);
-  add(g, BX(0.9, 0.5, 0.7), 'darkWood', 0, 0.25, 0);
-  for (let k = 0; k < 10; k++) {
-    const gm = add(g, new THREE.OctahedronGeometry(0.12 + rand() * 0.1, 0), m[k % 4], (rand() - 0.5) * 1.5, 0.1 + rand() * 0.1, (rand() - 0.5) * 1.5);
-    gm.rotation.set(rand(), rand(), rand());
-  }
-  for (let k = 0; k < 4; k++) add(g, new THREE.OctahedronGeometry(0.13, 0), m[k], (k - 1.5) * 0.18, 0.6, 0);
-  return g;
-}
-
-export function potions() {
-  const root = G();
-  const g = dyn(G(), { pickup: true }); // dynamic so it can vanish when drunk in walk mode
-  root.add(g);
-  const bottle = (x, z, m, s) => {
-    add(g, SP(0.22 * s, 10, 8), m, x, 0.24 * s, z);
-    add(g, CY(0.07 * s, 0.07 * s, 0.3 * s, 6), 'glass', x, 0.55 * s, z);
-    add(g, CY(0.08 * s, 0.07 * s, 0.1 * s, 6), 'wood', x, 0.72 * s, z);
-  };
-  bottle(-0.3, 0, 'potionRed', 1.1);
-  bottle(0.2, 0.25, 'potionBlue', 0.9);
-  add(g, CY(0.13, 0.13, 0.7, 8), 'potionGreen', 0.25, 0.35, -0.25);
-  add(g, CY(0.06, 0.06, 0.15, 6), 'wood', 0.25, 0.78, -0.25);
-  return root;
-}
-
-export function hoard() {
-  const g = G();
-  add(g, LA([[0, 0], [2.8, 0], [2.3, 0.4], [1.4, 1.1], [0.6, 1.5], [0, 1.6]], 22), 'gold', 0, 0, 0);
-  const rand = mulberry(17);
-  for (let k = 0; k < 40; k++) {
-    const a = rand() * PI * 2, r = rand() * 2.6;
-    const y = Math.max(0.03, 1.6 * (1 - r / 2.8) - 0.05);
-    add(g, CY(0.13, 0.13, 0.03, 8), 'gold', Math.cos(a) * r, y, Math.sin(a) * r, rand(), 0, rand());
-  }
-  const m = ['ruby', 'emerald', 'sapphire', 'amethyst'];
-  for (let k = 0; k < 10; k++) {
-    const a = rand() * PI * 2, r = rand() * 2.2;
-    add(g, new THREE.OctahedronGeometry(0.15, 0), m[k % 4], Math.cos(a) * r, 1.6 * (1 - r / 2.8), Math.sin(a) * r);
-  }
-  add(g, LA([[0, 0], [0.25, 0.04], [0.06, 0.15], [0.06, 0.5], [0.3, 0.6], [0.35, 0.9], [0, 0.85]], 12), 'gold', 0.9, 0.8, 0.6, 0.3, 0, 0.2);
-  const crown = G();
-  add(crown, CY(0.35, 0.35, 0.25, 12, 1, true), 'gold', 0, 0, 0);
-  for (let k = 0; k < 6; k++) add(crown, CO(0.07, 0.25, 4), 'gold', Math.cos(k) * 0.35, 0.22, Math.sin(k) * 0.35);
-  crown.position.set(-0.3, 1.65, -0.2);
-  crown.rotation.z = 0.2;
-  g.add(crown);
-  return g;
-}
-
-export function crownPedestal() {
-  const g = G();
-  add(g, BX(1.4, 0.3, 1.4), 'darkStone', 0, 0.15, 0);
-  add(g, CY(0.45, 0.5, 2.6, 10), 'paleStone', 0, 1.6, 0);
-  add(g, BX(1.2, 0.25, 1.2), 'paleStone', 0, 3.0, 0);
-  add(g, BX(0.9, 0.08, 0.9), 'redCloth', 0, 3.16, 0);
-  const crown = G();
-  const band = add(crown, new THREE.CylinderGeometry(0.38, 0.34, 0.3, 14, 1, true), 'gold', 0, 0.15, 0);
-  band.material = band.material.clone();
-  band.material.side = THREE.DoubleSide;
-  for (let k = 0; k < 7; k++) {
-    const a = (k / 7) * PI * 2;
-    add(crown, CO(0.08, 0.3, 4), 'gold', Math.cos(a) * 0.37, 0.43, Math.sin(a) * 0.37);
-    add(crown, SP(0.05, 6, 4), k % 2 ? 'sapphire' : 'ruby', Math.cos(a) * 0.38, 0.15, Math.sin(a) * 0.38);
-  }
-  crown.position.y = 3.2;
-  g.add(crown);
-  return g;
-}
-
-export function swordInStone() {
-  const g = G();
-  add(g, ICO(1.1, 1, 0.22, 21), 'rock', 0, 0.5, 0).scale.set(1.1, 0.75, 1);
-  const s = G();
-  add(s, BX(0.22, 3.0, 0.05), 'steel', 0, 0, 0);
-  add(s, BX(1.0, 0.15, 0.18), 'gold', 0, 1.55, 0);
-  add(s, CY(0.07, 0.07, 0.8, 6), 'blueCloth', 0, 2.0, 0);
-  add(s, SP(0.14, 8, 6), 'sapphire', 0, 2.45, 0);
-  s.position.set(0, 1.9, 0);
-  s.rotation.z = 0.08;
-  g.add(s);
-  return g;
-}
-
-export function idol() {
-  const g = G();
-  add(g, BX(0.6, 0.2, 0.6), 'gold', 0, 0.1, 0);
-  add(g, LA([[0, 0], [0.25, 0], [0.22, 0.4], [0.28, 0.6], [0.15, 0.75], [0, 0.78]], 10), 'gold', 0, 0.2, 0);
-  add(g, SP(0.17, 10, 8), 'gold', 0, 1.12, 0);
-  add(g, SP(0.04, 6, 4), 'emerald', -0.06, 1.15, 0.15);
-  add(g, SP(0.04, 6, 4), 'emerald', 0.06, 1.15, 0.15);
-  return g;
-}
-
-export function urn() {
-  const g = G();
-  add(g, LA([[0, 0], [0.4, 0], [0.7, 0.6], [0.72, 1.0], [0.5, 1.5], [0.32, 1.7], [0.4, 1.9], [0.0, 1.9]], 14), 'sandstone', 0, 0, 0);
-  add(g, TO(0.7, 0.03, 4, 20), 'gold', 0, 0.9, 0, PI / 2, 0, 0);
-  return g;
-}
-
 // ======================= NATURE =======================
-export function oak(seed = 1, leafMat = 'leaf') {
-  const g = G();
-  const rand = mulberry(seed);
-  add(g, CY(0.45, 0.75, 7, 8), 'bark', 0, 3.5, 0);
-  for (let k = 0; k < 3; k++) {
-    const a = rand() * PI * 2;
-    add(g, CY(0.18, 0.3, 3.5, 6), 'bark', Math.cos(a) * 0.8, 6.5, Math.sin(a) * 0.8, Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6);
-  }
-  for (let k = 0; k < 7; k++) {
-    const a = rand() * PI * 2, r = k === 0 ? 0 : 1.8 + rand() * 1.4;
-    add(g, ICO(2.2 + rand() * 1.0, 1, 0.18, k + seed), leafMat, Math.cos(a) * r, 8.5 + rand() * 2.5 - (k === 0 ? -1.5 : 0), Math.sin(a) * r);
-  }
-  return g;
-}
-
-export function pine(seed = 1, leafMat = 'darkLeaf', h = 16) {
-  const g = G();
-  const rand = mulberry(seed);
-  add(g, CY(0.3, 0.5, h * 0.35, 7), 'bark', 0, h * 0.175, 0);
-  const tiers = 4;
-  for (let k = 0; k < tiers; k++) {
-    const t = k / tiers;
-    const r = (1 - t) * 3.6 + 0.6;
-    const c = add(g, CO(r, h * 0.36, 9), leafMat, 0, h * 0.25 + t * h * 0.62 + h * 0.18, 0);
-    c.rotation.y = rand() * 3;
-  }
-  return g;
-}
-
-export function deadTree(seed = 1) {
-  const g = G();
-  const rand = mulberry(seed);
-  add(g, CY(0.3, 0.6, 8, 7), 'deadBark', 0, 4, 0, 0.05, 0, 0.06);
-  for (let k = 0; k < 5; k++) {
-    const a = rand() * PI * 2, y = 4 + rand() * 4, len = 2 + rand() * 3;
-    const b = add(g, CY(0.06, 0.2, len, 5), 'deadBark', Math.cos(a) * len * 0.35, y + len * 0.3, Math.sin(a) * len * 0.35);
-    b.rotation.set(Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9);
-  }
-  return g;
-}
-
-export function palm(seed = 1) {
-  const g = G();
-  const rand = mulberry(seed);
-  const lean = 0.25;
-  for (let k = 0; k < 8; k++) add(g, CY(0.32 - k * 0.015, 0.36 - k * 0.015, 1.5, 7), 'bark', k * k * 0.03, 0.75 + k * 1.45, 0, 0, 0, -lean * (k / 8));
-  const top = new THREE.Vector3(2.0, 12, 0);
-  for (let k = 0; k < 7; k++) {
-    const a = (k / 7) * PI * 2 + rand() * 0.3;
-    const f = add(g, new THREE.PlaneGeometry(1.2, 5.5, 1, 4), 'palmLeaf', top.x, top.y, top.z);
-    const p = f.geometry.attributes.position;
-    for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setZ(i, -(((y + 2.75) / 5.5) ** 2) * 1.8); }
-    f.geometry.computeVertexNormals();
-    f.geometry.translate(0, 2.75, 0);
-    f.rotation.set(-1.0, a, 0, 'YXZ');
-  }
-  return g;
-}
-
-export function cactus(seed = 1) {
-  const g = G();
-  const rand = mulberry(seed);
-  const h = 5 + rand() * 4;
-  add(g, CY(0.55, 0.6, h, 10), 'cactus', 0, h / 2, 0);
-  add(g, SP(0.55, 10, 6), 'cactus', 0, h, 0);
-  for (let k = 0; k < 2; k++) {
-    const s = k ? 1 : -1, y = 2 + rand() * (h - 4);
-    add(g, CY(0.35, 0.35, 1.2, 8), 'cactus', s * 0.9, y, 0, 0, 0, PI / 2);
-    add(g, CY(0.35, 0.35, 2.2, 8), 'cactus', s * 1.4, y + 1.1, 0);
-    add(g, SP(0.35, 8, 6), 'cactus', s * 1.4, y + 2.2, 0);
-  }
-  return g;
-}
-
-export function boulder(seed = 1, m = 'rock') {
-  const g = G();
-  add(g, ICO(1.3, 1, 0.3, seed), m, 0, 0.6, 0).scale.set(1, 0.75, 0.9);
-  return g;
-}
-
-export function rocks(seed = 2, m = 'rock') {
-  const g = G();
-  const rand = mulberry(seed);
-  for (let k = 0; k < 5; k++) add(g, ICO(0.25 + rand() * 0.3, 0, 0.35, k + seed), m, (rand() - 0.5) * 2, 0.1, (rand() - 0.5) * 2).scale.y = 0.6;
-  return g;
-}
-
-export function bush(seed = 1, m = 'leaf') {
-  const g = G();
-  const rand = mulberry(seed);
-  for (let k = 0; k < 5; k++) add(g, ICO(0.7 + rand() * 0.5, 1, 0.2, k + seed), m, (rand() - 0.5) * 1.6, 0.7 + rand() * 0.4, (rand() - 0.5) * 1.6);
-  return g;
-}
-
-export function redMushrooms() {
-  const g = G();
-  const rand = mulberry(41);
-  for (let k = 0; k < 6; k++) {
-    const x = (rand() - 0.5) * 2, z = (rand() - 0.5) * 2, h = 0.3 + rand() * 0.5, r = 0.2 + rand() * 0.25;
-    add(g, CY(0.06, 0.09, h, 6), 'bone', x, h / 2, z);
-    add(g, SP(r, 10, 6, 0, PI * 2, 0, PI / 2), 'mushroomRed', x, h - 0.02, z);
-  }
-  return g;
-}
-
-export function standingStone(seed = 3) {
-  const g = G();
-  const st = add(g, BX(1.4, 8, 0.9), 'mossRock', 0, 3.8, 0);
-  st.rotation.set(0.04, 0.2, -0.05);
-  const p = st.geometry.attributes.position;
-  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { p.setX(i, p.getX(i) * 0.75); }
-  st.geometry.computeVertexNormals();
-  add(g, ICO(0.5, 0, 0.3, seed), 'mossRock', 0.8, 0.2, 0.5).scale.y = 0.5;
-  add(g, BX(0.6, 0.6, 0.05), 'runeGlow', 0, 4.5, 0.47);
-  return g;
-}
-
-export function ruinedColumn() {
-  const g = G();
-  add(g, BX(2.2, 0.5, 2.2), 'paleStone', 0, 0.25, 0);
-  const shaft = new THREE.CylinderGeometry(0.72, 0.8, 4.2, 16, 4);
-  const p = shaft.attributes.position;
-  for (let i = 0; i < p.count; i++) if (p.getY(i) > 2.0) p.setY(i, p.getY(i) + Math.sin(p.getX(i) * 4) * 0.5 - 0.3);
-  shaft.computeVertexNormals();
-  add(g, shaft, 'paleStone', 0, 2.6, 0);
-  add(g, CY(0.75, 0.75, 1.6, 16), 'paleStone', 1.2, 0.72, 0.7, PI / 2, 0.6, 0);
-  return g;
-}
-
-export function gravestone(seed = 1) {
-  const g = G();
-  const s = new THREE.Shape();
-  s.moveTo(-0.8, 0); s.lineTo(0.8, 0); s.lineTo(0.8, 2.2); s.absarc(0, 2.2, 0.8, 0, PI, false); s.lineTo(-0.8, 0);
-  const geo = new THREE.ExtrudeGeometry(s, { depth: 0.35, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1 });
-  geo.translate(0, 0, -0.17);
-  const uv = geo.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 3, uv.getY(i) / 3);
-  add(g, geo, 'mossRock', 0, 0, -0.4, 0, 0, (seed % 3 - 1) * 0.06);
-  // the cross stands a little proud of the stone's face (it used to sit just behind it)
-  add(g, BX(0.12, 0.9, 0.07), 'darkStone', 0, 2.1, -0.165);
-  add(g, BX(0.6, 0.12, 0.07), 'darkStone', 0, 2.3, -0.165);
-  add(g, BX(1.4, 0.15, 2.4), 'dirt', 0, 0.07, 0.8);
-  return g;
-}
-
-export function stump() {
-  const g = G();
-  add(g, CY(0.8, 1.0, 1.2, 10), 'bark', 0, 0.6, 0);
-  add(g, CY(0.78, 0.78, 0.02, 10), 'wood', 0, 1.21, 0);
-  add(g, BX(0.12, 0.8, 0.12), 'darkWood', 0.2, 1.4, 0, 0, 0, 0.3);
-  add(g, BX(0.6, 0.35, 0.05), 'steel', 0.4, 1.75, 0, 0, 0, 0.3);
-  return g;
-}
-
-export function logPile() {
-  const g = G();
-  for (let k = 0; k < 3; k++) add(g, CY(0.35, 0.35, 2.6, 8), 'log', 0, 0.35, -0.8 + k * 0.7, 0, 0, PI / 2);
-  for (let k = 0; k < 2; k++) add(g, CY(0.35, 0.35, 2.6, 8), 'log', 0, 0.95, -0.45 + k * 0.7, 0, 0, PI / 2);
-  add(g, CY(0.35, 0.35, 2.6, 8), 'log', 0, 1.55, -0.1, 0, 0, PI / 2);
-  return g;
-}
-
-export function reeds(seed = 4) {
-  const g = G();
-  const rand = mulberry(seed);
-  for (let k = 0; k < 14; k++) {
-    const h = 1.5 + rand() * 2.5;
-    const r = add(g, CY(0.02, 0.05, h, 4), 'cactus', (rand() - 0.5) * 2.4, h / 2, (rand() - 0.5) * 2.4);
-    r.rotation.set((rand() - 0.5) * 0.3, 0, (rand() - 0.5) * 0.3);
-    if (rand() < 0.4) add(g, CY(0.08, 0.08, 0.5, 6), 'darkWood', r.position.x, h * 0.85, r.position.z);
-  }
-  return g;
-}
-
-export function flowers(seed = 9) {
-  const g = G();
-  const rand = mulberry(seed);
-  const cols = [0xf2d04a, 0xe86a8a, 0xffffff, 0x9a7aff];
-  const mats = cols.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 }));
-  for (let k = 0; k < 12; k++) {
-    const x = (rand() - 0.5) * 2.4, z = (rand() - 0.5) * 2.4, h = 0.4 + rand() * 0.5;
-    add(g, CY(0.015, 0.015, h, 3), 'leaf', x, h / 2, z);
-    add(g, SP(0.09, 6, 4), mats[k % 4], x, h, z);
-  }
-  return g;
-}
-
 export function grassTuft(seed = 1, m = 'leaf') {
   const g = G();
   const rand = mulberry(seed);
@@ -1244,23 +528,6 @@ export function grassTuft(seed = 1, m = 'leaf') {
 export const HALF = H;
 
 // ======================= CREATURES =======================
-// Each creature is one dynamic group (it turns to watch the player in walk mode).
-function creature(scale = 1) {
-  const g = G();
-  const body = dyn(G(), { creature: true });
-  body.scale.setScalar(scale);
-  g.add(body);
-  return [g, body];
-}
-function limb(parent, m, x, y, z, len, r = 0.12, rx = 0, rz = 0) {
-  const l = G();
-  add(l, CY(r, r * 0.85, len, 6), m, 0, -len / 2, 0);
-  l.position.set(x, y, z);
-  l.rotation.set(rx, 0, rz);
-  parent.add(l);
-  return l;
-}
-
 // The other creatures are built in creatures.js, on a shared body.
 export { skeletonWarrior, goblin, orc, cultist, wraith, oozeCube, giantSpider, ogre, youngDragon } from './creatures.js';
 
@@ -1427,8 +694,10 @@ export function alcoveWall(f) {
   archTrim(g, hw, ys, 0.24);
   // statue and candles inside
   add(g, BX(0.9, 0.4, 0.8), 'darkStone', 0, y0 + 0.2, -0.6);
-  add(g, LA([[0, 0], [0.32, 0], [0.28, 0.8], [0.22, 1.5], [0.26, 1.8], [0.1, 2.0], [0, 2.0]], 10), 'paleStone', 0, y0 + 0.4, -0.6);
-  add(g, SP(0.16, 10, 8), 'paleStone', 0, y0 + 2.55, -0.6);
+  const saint = stoneKnight();
+  saint.scale.setScalar(0.62);
+  saint.position.set(0, y0 + 0.4, -0.6);
+  g.add(saint);
   candle(g, -0.9, y0, -0.35, 0.45, 0.06);
   candle(g, 0.95, y0, -0.45, 0.3, 0.06);
   return g;
@@ -1451,11 +720,7 @@ export function buttressedWall(f) {
 // a free-standing column used at the ends of colonnades
 export function columnPost() {
   const g = G();
-  add(g, BX(1.3, 0.4, 1.3), clipMat('paleStone'), 0, 0.2, 0);
-  add(g, CY(0.52, 0.58, 0.3, 14), clipMat('paleStone'), 0, 0.55, 0);
-  add(g, CY(0.44, 0.5, WALL_H - 2.2, 14), clipMat('paleStone'), 0, (WALL_H - 2.2) / 2 + 0.7, 0);
-  add(g, CY(0.62, 0.46, 0.4, 14), clipMat('paleStone'), 0, WALL_H - 1.3, 0);
-  add(g, BX(1.3, 0.9, 1.3), clipMat('paleStone'), 0, WALL_H - 0.45, 0);
+  column(g, clipMat('paleStone'), WALL_H, 0.5, 0, 0, 1.32);
   return g;
 }
 
@@ -1463,12 +728,11 @@ export function columnPost() {
 export function colonnade() {
   const g = G();
   const W = 2 * CELL;
-  add(g, BX(W + 0.6, 0.9, 1.1), clipMat('paleStone'), 0, WALL_H - 0.45, 0);
-  add(g, BX(W + 0.8, 0.25, 1.3), clipMat('paleStone'), 0, WALL_H - 0.95, 0);
-  add(g, BX(1.3, 0.4, 1.3), clipMat('paleStone'), 0, 0.2, 0);
-  add(g, CY(0.52, 0.58, 0.3, 14), clipMat('paleStone'), 0, 0.55, 0);
-  add(g, CY(0.44, 0.5, WALL_H - 2.2, 14), clipMat('paleStone'), 0, (WALL_H - 2.2) / 2 + 0.7, 0);
-  add(g, CY(0.62, 0.46, 0.4, 14), clipMat('paleStone'), 0, WALL_H - 1.3, 0);
+  add(g, BX(W + 0.6, 0.62, 1.0), clipMat('paleStone'), 0, WALL_H - 0.31, 0);
+  add(g, BX(W + 0.72, 0.14, 1.24), clipMat('paleStone'), 0, WALL_H - 0.1, 0);
+  add(g, BX(W + 0.66, 0.1, 1.12), clipMat('paleStone'), 0, WALL_H - 0.62, 0);
+  for (let k = 0; k < 20; k++) add(g, RB(0.24, 0.13, 1.16, 0.02), clipMat('paleStone'), -W / 2 + (k + 0.5) * (W / 20), WALL_H - 0.24, 0); // a row of dentils
+  column(g, clipMat('paleStone'), WALL_H - 0.6, 0.5, 0, 0, 1.32);
   return g;
 }
 

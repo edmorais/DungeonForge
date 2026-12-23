@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { CELL, LEVEL, WALL_H, FLOOR_Y, GRID_W, GRID_D, cellX, cellZ, lineX, lineZ, hash2, inGrid, worldToCell } from './config.js';
 import { G, add, BX } from './geom.js';
-import { updateMask } from './heightmask.js';
+import { updateMask, holeData, holeTexture } from './heightmask.js';
+import { GroundSkin, isEarth } from './ground.js';
 import { byId, POSTS, POST_RANK, framePost } from './catalog.js';
 import { splitPrototype, InstancedSet } from './geom.js';
 import { cutPlane } from './materials.js';
@@ -42,6 +43,7 @@ export class World {
     scene.add(this.root);
     this.protos = new Map();
     this.sets = new Map(); // key -> InstancedSet
+    this.ground = new GroundSkin(this.root); // smooth earth over raised and sunken squares
     this.setLayer = new Map(); // key -> layer for visibility toggles
     this.dynEdges = new Map(); // edgeKey -> {key, group, nodes}
     this.dynObjs = new Map(); // id -> {sig, group, flames, lids, ...}
@@ -92,6 +94,9 @@ export class World {
     return s;
   }
 
+  // the landscape's own ground (Environment.groundLook), which the earth banks carry on
+  setGroundLook(look) { this.ground.setLook(look); this.sync(); }
+
   // height of the ground surface of a square (feet), not counting floor tiles
   groundTop(i, j) { return inGrid(i, j) ? this.state.topAt(i, j) : 0; }
 
@@ -135,6 +140,11 @@ export class World {
     };
     this.lights = [];
 
+    // ---- raised and sunken ground: a smooth skin over the earth ----
+    updateMask(this.state);
+    this.ground.update(this.state, holeData);
+    holeTexture.needsUpdate = true;
+
     // ---- floors ----
     for (const k in d.floors) {
       const [i, j] = k.split(',').map(Number);
@@ -142,26 +152,22 @@ export class World {
       const it = byId[t];
       const rot = it.liquid || it.pit ? 0 : Math.floor(hash2(i, j, 5) * 4) * (Math.PI / 2);
       const gy = this.groundTop(i, j);
-      push('f:' + t, it.build, mtx(cellX(i), gy, cellZ(j), rot), 'floor', it.liquid || it.pit ? 1 : 0.86 + hash2(i, j, 21) * 0.2);
+      if (!this.ground.soft.has(k)) push('f:' + t, it.build, mtx(cellX(i), gy, cellZ(j), rot), 'floor', it.liquid || it.pit ? 1 : 0.86 + hash2(i, j, 21) * 0.2);
       if (it.light && hash2(i, j, 9) < 0.34) this.addLight(it.light, mtx(cellX(i), gy, cellZ(j), 0));
     }
 
-    // ---- raised and sunken ground: 3 ft blocks wherever a square's side is exposed ----
-    updateMask(this.state);
-    const EARTHY = new Set(['dirt', 'grass', 'sand', 'snow', 'mossy']);
+    // ---- masonry under built floors, one block a level wherever a square's side is exposed ----
     const hasHeights = Object.keys(d.heights || {}).length > 0;
     if (hasHeights) {
       for (let i = 0; i < GRID_W; i++) for (let j = 0; j < GRID_D; j++) {
         const T = this.groundTop(i, j);
         let B = T;
-        for (const [a, c] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]) B = Math.min(B, this.groundTop(a, c));
         const f = d.floors[`${i},${j}`];
-        // bare raised or sunken ground still needs a top surface of its own
-        if (!f && T !== 0 && B >= T) B = T - LEVEL;
+        const earth = isEarth(f);
+        // earth has its own skin (ground.js), except above an open pit, whose square has none
+        for (const [a, c] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]]) if (!earth || byId[d.floors[`${a},${c}`]]?.pit) B = Math.min(B, this.groundTop(a, c));
         if (B >= T) continue;
-        const earth = !f || EARTHY.has(f);
-        // plain ground at level 0 sits just under the landscape so the grass still shows on top
-        const yOff = !f && T === 0 ? -0.08 : 0;
+        const yOff = earth ? -0.1 : 0; // just under the skin
         for (let y = B; y < T - 0.01; y += LEVEL) {
           // earth gives way to bedrock more than one block below the surface
           const kind = earth ? (y < -2 * LEVEL - 0.01 ? 'rock' : 'earth') : 'stone';

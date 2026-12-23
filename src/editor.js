@@ -4,7 +4,7 @@ import { CELL, LEVEL, MAX_LEVEL, GRID_W, GRID_D, FLOOR_Y, WALL_H, cellX, cellZ, 
 import { byId } from './catalog.js';
 import { footprint, edgeKey, edgeCenter } from './state.js';
 import { furnishRoom } from './samples.js';
-import { maskTexture, MASK_GLSL } from './heightmask.js';
+import { maskTexture, MASK_GLSL, holeTexture, HOLE_GLSL } from './heightmask.js';
 
 const C_OK = new THREE.Color(0x5aa197);
 const C_BAD = new THREE.Color(0xb4473b);
@@ -101,14 +101,15 @@ export class Editor {
     this.gridMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { uCursor: { value: new THREE.Vector2(9999, 9999) }, uOpacity: { value: 0.1 }, uColor: { value: new THREE.Color(0xf0e6cc) }, uHeightMask: { value: maskTexture } },
+      uniforms: { uCursor: { value: new THREE.Vector2(9999, 9999) }, uOpacity: { value: 0.1 }, uColor: { value: new THREE.Color(0xf0e6cc) }, uHeightMask: { value: maskTexture }, uHoles: { value: holeTexture } },
       vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: `uniform vec2 uCursor; uniform float uOpacity; uniform vec3 uColor; varying vec3 vW;
         ${MASK_GLSL}
+        ${HOLE_GLSL}
         void main(){
           // the flat grid steps aside wherever squares are raised or sunk
           float e = 0.06;
-          if (heightMask(vW.xz + vec2(e, e), 1) + heightMask(vW.xz + vec2(-e, e), 1) + heightMask(vW.xz + vec2(e, -e), 1) + heightMask(vW.xz + vec2(-e, -e), 1) > 0.5) discard;
+          if (heightMask(vW.xz + vec2(e, e)) + heightMask(vW.xz + vec2(-e, e)) + heightMask(vW.xz + vec2(e, -e)) + heightMask(vW.xz + vec2(-e, -e)) > 0.5 || groundHole(vW.xz) > 0.45) discard;
           float d = distance(vW.xz, uCursor); float near = 1.0 - smoothstep(6.0, 40.0, d);
           gl_FragColor = vec4(uColor, uOpacity * (0.45 + 2.2 * near)); }`,
     });

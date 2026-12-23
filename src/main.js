@@ -91,6 +91,7 @@ const looks = new Looks({ renderer, camera, composer, renderPass });
 const state = new DungeonState();
 const env = new Environment(renderer, scene);
 const world = new World(scene, state);
+env.onGround = (look) => world.setGroundLook(look);
 const pool = new LightPool(scene, 18, 4);
 env.sun.shadow.autoUpdate = false;
 let sunShadowDirty = true;

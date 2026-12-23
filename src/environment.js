@@ -3,6 +3,7 @@ import { Sky } from 'three/addons/objects/Sky.js';
 import { GRID_W, GRID_D, CELL, hash2, mulberry } from './config.js';
 import { tex } from './textures.js';
 import { cutHoles } from './heightmask.js';
+import { coverMaterial, setCover, scatterByPlace } from './groundcover.js';
 import { mat } from './materials.js';
 import { splitPrototype, InstancedSet, G, add, BX, CY, SP, LA, TO, CO } from './geom.js';
 import * as M from './models.js';
@@ -30,9 +31,10 @@ const smoothstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b
 const col = (h) => new THREE.Color(h);
 
 // ---------- landscape definitions ----------
+// pal: ordinary ground (two tones), patches, rock. cover: the kind of ground (groundcover.js)
 export const LANDSCAPES = {
   meadow: {
-    name: 'Verdant meadow', pal: [0x5c8a33, 0x7c9c3e, 0x9a8a50, 0x8a8580], amp: 9, hills: 60, clouds: 0.35,
+    name: 'Verdant meadow', cover: 'turf', pal: [0x5c8a33, 0x7c9c3e, 0x9a8a50, 0x8a8580], amp: 9, hills: 60, clouds: 0.35,
     fog: 0xc8d8e4, fogNear: 260, fogFar: 1300, particles: 'pollen', hemiGround: 0x4a5a2a,
     scatter: [
       { b: (k) => M.oak(k + 1), n: 260, var: 4, s: [0.8, 1.4] },
@@ -44,7 +46,7 @@ export const LANDSCAPES = {
     ],
   },
   forest: {
-    name: 'Dark forest', pal: [0x34502a, 0x44562a, 0x5a4630, 0x6a6a60], amp: 14, hills: 70, clouds: 0.55,
+    name: 'Dark forest', cover: 'litter', earth: [0.8, 0.8, 0.78], pal: [0x34502a, 0x44562a, 0x5a4630, 0x6a6a60], amp: 14, hills: 70, clouds: 0.55,
     fog: 0x7a8a7a, fogNear: 80, fogFar: 650, particles: 'fireflies', hemiGround: 0x2a3420,
     scatter: [
       { b: (k) => M.pine(k + 1, 'darkLeaf', 18 + k * 4), n: 1500, var: 4, s: [0.8, 1.6] },
@@ -57,7 +59,7 @@ export const LANDSCAPES = {
     ],
   },
   desert: {
-    name: 'Desert dunes', pal: [0xd6b273, 0xe6c88e, 0xc09460, 0xb07c58], amp: 22, hills: 90, dunes: true, clouds: 0.08,
+    name: 'Desert dunes', cover: 'sand', earth: [1.5, 1.28, 0.95], pal: [0xd6b273, 0xe6c88e, 0xc09460, 0xb07c58], amp: 22, hills: 90, dunes: true, clouds: 0.08,
     fog: 0xe8d4b0, fogNear: 300, fogFar: 1600, particles: 'dust', hemiGround: 0x9a7a50,
     scatter: [
       { b: (k) => M.cactus(k + 1), n: 160, var: 4, s: [0.7, 1.3] },
@@ -68,7 +70,7 @@ export const LANDSCAPES = {
     ],
   },
   tundra: {
-    name: 'Frozen tundra', pal: [0xe6edf5, 0xd4dee9, 0xa8b6c4, 0x6e7884], amp: 12, hills: 70, clouds: 0.7,
+    name: 'Frozen tundra', cover: 'snow', earth: [0.95, 1, 1.08], pal: [0xe6edf5, 0xd4dee9, 0xa8b6c4, 0x6e7884], amp: 12, hills: 70, clouds: 0.7,
     fog: 0xd4dde8, fogNear: 120, fogFar: 900, particles: 'snow', hemiGround: 0xb8c4d0,
     scatter: [
       { b: (k) => M.pine(k + 2, 'snowLeaf', 16 + k * 3), n: 420, var: 3, s: [0.7, 1.4] },
@@ -78,7 +80,7 @@ export const LANDSCAPES = {
     ],
   },
   volcanic: {
-    name: 'Volcanic wastes', pal: [0x2c2626, 0x3c3230, 0x5a2a1a, 0x1c1818], amp: 18, hills: 80, lava: true, clouds: 0.75,
+    name: 'Volcanic wastes', cover: 'rock', earth: [0.42, 0.38, 0.4], pal: [0x2c2626, 0x3c3230, 0x5a2a1a, 0x1c1818], amp: 18, hills: 80, lava: true, clouds: 0.75,
     fog: 0x5a3028, fogNear: 120, fogFar: 900, particles: 'embers', hemiGround: 0x3a1a10,
     scatter: [
       { b: (k) => M.deadTree(k + 5), n: 160, var: 3, s: [0.7, 1.3] },
@@ -88,7 +90,7 @@ export const LANDSCAPES = {
     ],
   },
   swamp: {
-    name: 'Haunted swamp', pal: [0x4a5232, 0x5a6238, 0x3a3a26, 0x5a5a48], amp: 5, hills: 40, water: -0.55, clouds: 0.65,
+    name: 'Haunted swamp', cover: 'mud', earth: [0.72, 0.76, 0.62], pal: [0x4a5232, 0x5a6238, 0x3a3a26, 0x5a5a48], amp: 5, hills: 40, water: -0.55, clouds: 0.65,
     fog: 0x8a9a7a, fogNear: 50, fogFar: 520, particles: 'fireflies', hemiGround: 0x3a4028,
     scatter: [
       { b: (k) => M.deadTree(k + 1), n: 360, var: 4, s: [0.8, 1.6] },
@@ -99,7 +101,7 @@ export const LANDSCAPES = {
     ],
   },
   highlands: {
-    name: 'Mountain highlands', pal: [0x6c7f40, 0x8a8a58, 0x7a5c6c, 0x8a8a88], amp: 55, hills: 140, snowline: 95, clouds: 0.45,
+    name: 'Mountain highlands', cover: 'heath', pal: [0x6c7f40, 0x8a8a58, 0x7a5c6c, 0x8a8a88], amp: 55, hills: 140, snowline: 95, clouds: 0.45,
     fog: 0xb8c8d8, fogNear: 300, fogFar: 1700, particles: null, hemiGround: 0x5a5a40,
     scatter: [
       { b: (k) => M.pine(k + 3, 'darkLeaf', 16 + k * 3), n: 380, var: 3, s: [0.7, 1.3] },
@@ -118,7 +120,7 @@ export const LANDSCAPES = {
     fog: 0x140d08, fogNear: 700, fogFar: 3200, particles: 'roomdust', hemiGround: 0x3a2618, scatter: [],
   },
   underdark: {
-    name: 'Underdark cavern', pal: [0x3a3632, 0x2e2a28, 0x403a50, 0x2a2624], amp: 10, hills: 50, cave: true, clouds: 0,
+    name: 'Underdark cavern', cover: 'rock', earth: [0.55, 0.56, 0.62], pal: [0x3a3632, 0x2e2a28, 0x403a50, 0x2a2624], amp: 10, hills: 50, cave: true, clouds: 0,
     fog: 0x231d36, fogNear: 90, fogFar: 640, particles: 'spores', hemiGround: 0x201828,
     scatter: [
       { b: () => stalagmite(1), n: 700, var: 3, s: [0.6, 2.2] },
@@ -239,8 +241,8 @@ export class Environment {
     // terrain
     this.detail = tex('detail').map.clone();
     this.detail.needsUpdate = true;
-    this.detail.repeat.set(TERRAIN / 14, TERRAIN / 14);
-    this.terrainMat = cutHoles(new THREE.MeshStandardMaterial({ map: this.detail, vertexColors: true, roughness: 0.97 }));
+    this.detail.repeat.set(TERRAIN / 14, TERRAIN / 14); // the cavern's roof
+    this.terrainMat = cutHoles(coverMaterial());
     this.terrain = null;
     this.water = null;
     this.dome = null;
@@ -292,6 +294,24 @@ export class Environment {
     this.buildExtras(L);
     this.applyTime();
     this.envDirty = true;
+    this.onGround?.(this.groundLook(L));
+  }
+
+  // The landscape's ground for the banks of raised and sunken squares (ground.js): its colour at a
+  // point and a tint for the soil beneath. The rest of its look is shared through groundcover.js;
+  // the tabletop has none, and gives its mat's texture and how that is laid (scale x, z and offset).
+  groundLook(L) {
+    if (L.void) return null;
+    if (L.tabletop) {
+      const c = mat('battleMat').color;
+      return { map: mat('battleMat').map, uv: [1 / 6, 1 / 6, 0, 0], earth: [1, 1, 1], colour: (x, z, out, o) => { out[o] = c.r; out[o + 1] = c.g; out[o + 2] = c.b; } };
+    }
+    const cols = this.terrain.geometry.attributes.color.array, W = (SEG + 1) * 4, step = TERRAIN / SEG;
+    const colour = (x, z, out, o) => {
+      const u = (x + TERRAIN / 2) / step, v = (z + TERRAIN / 2) / step, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * W + i * 4;
+      for (let n = 0; n < 3; n++) out[o + n] = (cols[k + n] * (1 - a) + cols[k + 4 + n] * a) * (1 - b) + (cols[k + W + n] * (1 - a) + cols[k + W + 4 + n] * a) * b;
+    };
+    return { cover: true, earth: L.earth || [1, 1, 1], colour };
   }
 
   // how far walk mode may wander from the centre
@@ -308,9 +328,10 @@ export class Environment {
     const geo = new THREE.PlaneGeometry(TERRAIN, TERRAIN, SEG, SEG);
     geo.rotateX(-Math.PI / 2);
     const p = geo.attributes.position;
-    const colors = new Float32Array(p.count * 3);
+    const colors = new Float32Array(p.count * 4);
     const [cLow, cMid, cPatch, cRock] = L.pal.map(col);
     const snow = col(0xf2f5f8);
+    setCover(L.cover, cPatch);
     const c = new THREE.Color();
     for (let k = 0; k < p.count; k++) {
       const x = p.getX(k), z = p.getZ(k);
@@ -323,16 +344,17 @@ export class Environment {
       const x = p.getX(k), z = p.getZ(k), h = p.getY(k);
       const n1 = fbm2(x / 90, z / 90, 3, 61), n2 = fbm2(x / 25, z / 25, 2, 62);
       c.copy(cLow).lerp(cMid, smoothstep(0.3, 0.7, n1));
-      c.lerp(cPatch, smoothstep(0.62, 0.8, n2) * 0.7);
-      const slope = 1 - nrm.getY(k);
-      c.lerp(cRock, smoothstep(0.18, 0.45, slope));
-      if (L.snowline) c.lerp(snow, smoothstep(L.snowline, L.snowline + 40, h + n2 * 30));
-      if (L.lava && h < -2.5) c.lerp(col(0x1a0a06), 0.8);
-      if (L.water !== undefined && h < L.water + 0.6) c.lerp(col(0x2e3420), 0.6);
-      if (L.cave) c.lerp(col(0x2a2624), smoothstep(80, 260, h));
-      colors[k * 3] = c.r; colors[k * 3 + 1] = c.g; colors[k * 3 + 2] = c.b;
+      // patches of bare ground are drawn per pixel; alpha says how far they may show here
+      let bare = 1;
+      const over = (q, t) => { c.lerp(q, t); bare *= 1 - t; };
+      over(cRock, smoothstep(0.18, 0.45, 1 - nrm.getY(k)));
+      if (L.snowline) over(snow, smoothstep(L.snowline, L.snowline + 40, h + n2 * 30));
+      if (L.lava && h < -2.5) over(col(0x1a0a06), 0.8);
+      if (L.water !== undefined && h < L.water + 0.6) over(col(0x2e3420), 0.6);
+      if (L.cave) over(col(0x2a2624), smoothstep(80, 260, h));
+      colors[k * 4] = c.r; colors[k * 4 + 1] = c.g; colors[k * 4 + 2] = c.b; colors[k * 4 + 3] = bare;
     }
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 4));
     this.terrain = new THREE.Mesh(geo, this.terrainMat);
     this.terrain.receiveShadow = true;
     this.terrain.castShadow = false;
@@ -416,9 +438,8 @@ export class Environment {
       if (!this.lavaTex) {
         this.lavaTex = tex('lava').map.clone();
         this.lavaTex.needsUpdate = true;
-        this.lavaTex.repeat.set(60, 60);
       }
-      const m = cutHoles(new THREE.MeshStandardMaterial({ color: 0x220a04, emissive: 0xff5a20, emissiveMap: this.lavaTex, emissiveIntensity: 1.6, map: this.lavaTex, roughness: 0.9 }));
+      const m = cutHoles(scatterByPlace(new THREE.MeshStandardMaterial({ color: 0x220a04, emissive: 0xff5a20, emissiveMap: this.lavaTex, emissiveIntensity: 1.6, map: this.lavaTex, roughness: 0.9 }), 32));
       this.water = new THREE.Mesh(new THREE.PlaneGeometry(TERRAIN, TERRAIN), m);
       this.water.rotation.x = -Math.PI / 2;
       this.water.position.y = -3.2;
